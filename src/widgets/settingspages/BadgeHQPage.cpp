@@ -42,7 +42,7 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"badgehq", "badges", "sources"})
         ->setTooltip("Shows badges from every source BadgeHQ supports, in the "
                      "order each person picked on badgehq.xyz. When off, only "
-                     "the badges chosen in General are shown.")
+                     "the sources Moltorino has built in are shown.")
         ->addTo(layout);
 
     layout.addTitle("Sources");
@@ -60,12 +60,6 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         }
     }
     layout.addWidget(box, keywords);
-    s.badgehqChatBadges.connect(
-        [box](bool enabled) {
-            box->setEnabled(enabled);
-        },
-        this->managedConnections_);
-
     this->addSources();
     if (auto *badges = getApp()->getBadgeHQBadges())
     {
@@ -80,6 +74,24 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         ->setTooltip("The badge every StreamNook user gets")
         ->addTo(layout);
 
+    layout.addTitle("Badge looks");
+    SettingWidget::checkbox("Animate 7TV badges", s.animateSevenTVBadges)
+        ->addTo(layout);
+    SettingWidget::checkbox("Use custom FrankerFaceZ moderator badges",
+                            s.useCustomFfzModeratorBadges)
+        ->addKeywords({"ffz"})
+        ->addTo(layout);
+    SettingWidget::checkbox("Use custom FrankerFaceZ VIP badges",
+                            s.useCustomFfzVipBadges)
+        ->addKeywords({"ffz"})
+        ->addTo(layout);
+    SettingWidget::checkbox("Use Moltorino badge layouts",
+                            s.useCustomBadgeLayouts)
+        ->setTooltip("Use the badge order each Moltorino user picked. Only "
+                     "used while \"Show every badge from BadgeHQ\" is off, "
+                     "BadgeHQ has its own order.")
+        ->addTo(layout);
+
     layout.addTitle("Animations");
     SettingWidget::checkbox("Smooth animations", s.smoothAnimations)
         ->addTo(layout);
@@ -92,6 +104,7 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
 void BadgeHQPage::addSources()
 {
     this->addSource("badgehq", "BadgeHQ");
+    this->addSource("7tv", "7TV");
 
     const auto *badges = getApp()->getBadgeHQBadges();
     if (badges == nullptr)

@@ -492,8 +492,35 @@ void BadgeHQBadges::updateSwitches()
         .off = {off.begin(), off.end()},
         .streamNookMember = getSettings()->badgehqStreamNookMember.getValue(),
     };
-    std::unique_lock lock(this->mutex_);
-    this->switches_ = std::move(switches);
+    {
+        std::unique_lock lock(this->mutex_);
+        this->switches_ = std::move(switches);
+    }
+
+    // the app's own badge settings have no checkboxes, they follow these
+    auto &s = *getSettings();
+    const std::pair<const char *, BoolSetting &> natives[]{
+        {"badgehq", s.showBadgesBadgeHQ},
+        {"chatterino", s.showBadgesChatterino},
+        {"ffz", s.showBadgesFfz},
+        {"ffzap", s.showBadgesFfzAp},
+        {"7tv", s.showBadgesSevenTV},
+        {"bttv", s.showBadgesBttv},
+        {"homies-sup", s.showBadgesHomiesSupporter},
+        {"homies", s.showBadgesHomiesCustom},
+        {"jilchat", s.showBadgesJilChat},
+        {"bluzyrino", s.showBadgesBluzyrino},
+        {"wydios", s.showBadgesWydios},
+        {"moltorino", s.showBadgesMoltorino},
+    };
+    for (const auto &[provider, setting] : natives)
+    {
+        const bool on = !off.contains(QLatin1String(provider));
+        if (setting.getValue() != on)
+        {
+            setting.setValue(on);
+        }
+    }
 }
 
 void BadgeHQBadges::queueUpdate()

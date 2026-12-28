@@ -2297,8 +2297,8 @@ MoltorinoPage::MoltorinoPage()
     view->addSubtitle("Profile details");
 
     SettingWidget::checkbox("Show badges", s.showUsercardBadges)
-        ->setTooltip("Show the user's badges in usercards. Badge types follow "
-                     "the Visible badges settings in General.")
+        ->setTooltip("Show the user's badges in usercards. Which badges show "
+                     "is set in General and BadgeHQ.")
         ->addTo(*view);
     SettingWidget::checkbox("Show 7TV paint name", s.showUsercardSevenTVPaint)
         ->setTooltip(

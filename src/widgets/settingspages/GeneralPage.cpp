@@ -1222,7 +1222,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         "establish its similarity rating. Messages in the history will be "
         "compared to only if they are new enough.");
 
-    layout.addSubtitle("Visible badges");
+    layout.addSubtitle("Twitch badges");
     layout.addDropdown<float>(
         "Badge size", {"0.5x", "0.75x", "Default", "1.25x", "1.5x", "2x"},
         s.badgeScale,
@@ -1236,7 +1236,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         [](auto args) {
             return fuzzyToFloat(args.value, 1.f);
         },
-        true, "Changes the size of badges shown next to usernames.");
+        true, "Changes the size of all badges shown next to usernames.");
 
     SettingWidget::checkbox("Authority", s.showBadgesGlobalAuthority)
         ->setTooltip("e.g. staff, admin")
@@ -1254,77 +1254,6 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     SettingWidget::checkbox("Vanity", s.showBadgesVanity)
         ->setTooltip("e.g. prime, bits, sub gifter")
-        ->addTo(layout);
-
-    SettingWidget::checkbox("BadgeHQ", s.showBadgesBadgeHQ)
-        ->addKeywords({"badgehq", "badge hq", "supporter", "founder"})
-        ->setTooltip("Supporter and Founder badges from BadgeHQ. Nothing is "
-                     "requested from BadgeHQ while this is off.")
-        ->addTo(layout);
-
-    SettingWidget::checkbox("Chatterino", s.showBadgesChatterino)
-        ->setTooltip("e.g. Chatterino Supporter/Contributor/Developer")
-        ->addTo(layout);
-
-    SettingWidget::checkbox("FrankerFaceZ", s.showBadgesFfz)
-        ->addKeywords({"ffz"})
-        ->setTooltip("e.g. Bot, FrankerFaceZ supporter, FrankerFaceZ developer")
-        ->addTo(layout);
-    SettingWidget::checkbox("FFZ:AP", s.showBadgesFfzAp)
-        ->addKeywords({"ffzap", "ffz ap"})
-        ->setTooltip("Supporter and helper badges from FFZ:AP")
-        ->addTo(layout);
-    SettingWidget::checkbox("7TV", s.showBadgesSevenTV)
-        ->addKeywords({"seventv"})
-        ->setTooltip("Badges for 7TV admins, developers, and supporters")
-        ->addTo(layout);
-    SettingWidget::checkbox("BetterTTV", s.showBadgesBttv)
-        ->addKeywords({"bttv"})
-        ->addTo(layout);
-    SettingWidget::checkbox("Homies Supporter", s.showBadgesHomiesSupporter)
-        ->addKeywords({"homies", "supporter"})
-        ->setTooltip("Badges from the Homies supporter badge list")
-        ->addTo(layout);
-    SettingWidget::checkbox("Homies Custom", s.showBadgesHomiesCustom)
-        ->addKeywords({"homies", "custom"})
-        ->setTooltip("Custom Homies badges")
-        ->addTo(layout);
-    SettingWidget::checkbox("JilChat", s.showBadgesJilChat)
-        ->addKeywords({"jilchat", "jil"})
-        ->setTooltip("Badges from JilChat. Nothing is requested from JilChat "
-                     "while this is off.")
-        ->addTo(layout);
-    SettingWidget::checkbox("Bluzyrino", s.showBadgesBluzyrino)
-        ->setTooltip(
-            "Applies to everyone's badges on this device. Manage your "
-            "own badge visibility in Vanity.")
-        ->addTo(layout);
-    SettingWidget::checkbox("Wydios", s.showBadgesWydios)
-        ->addKeywords({"wydios", "wy"})
-        ->setTooltip("Badges from Wydios. Nothing is requested from Wydios "
-                     "while this is off.")
-        ->addTo(layout);
-    SettingWidget::checkbox("Moltorino", s.showBadgesMoltorino)
-        ->addKeywords({"moltorino", "supporter", "top donor", "developer"})
-        ->setTooltip(
-            "Badges for Moltorino supporters, top donors, and developers")
-        ->addTo(layout);
-    layout.addSeparator();
-    SettingWidget::checkbox("Show custom badge layouts",
-                            s.useCustomBadgeLayouts)
-        ->setTooltip(
-            "Use each Moltorino user's chosen badge order and visibility")
-        ->addTo(layout);
-    SettingWidget::checkbox("Use custom FrankerFaceZ moderator badges",
-                            s.useCustomFfzModeratorBadges)
-        ->addKeywords({"ffz"})
-        ->addTo(layout);
-    SettingWidget::checkbox("Use custom FrankerFaceZ VIP badges",
-                            s.useCustomFfzVipBadges)
-        ->addKeywords({"ffz"})
-        ->addTo(layout);
-
-    SettingWidget::checkbox("Animate 7TV badges", s.animateSevenTVBadges)
         ->addTo(layout);
 
     layout.addSubtitle("Overlay");
