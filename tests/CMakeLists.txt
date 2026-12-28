@@ -64,6 +64,7 @@ set(test_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/FunctionRef.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/InputHighlighter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/BalancedResolverResults.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQCardStyle.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQData.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/InputAnimation.cpp
 
@@ -133,6 +134,7 @@ gtest_discover_tests(${PROJECT_NAME})
 # the main test target doesn't compile upstream, so ours also build on their own
 add_executable(badgehq-test
     ${CMAKE_CURRENT_LIST_DIR}/src/Test.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQCardStyle.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQData.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/InputAnimation.cpp
     )

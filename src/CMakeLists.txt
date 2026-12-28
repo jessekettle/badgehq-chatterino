@@ -440,6 +440,9 @@ set(SOURCE_FILES
 
         providers/badgehq/BadgeHQBadges.cpp
         providers/badgehq/BadgeHQBadges.hpp
+        providers/badgehq/BadgeHQCardScene.cpp
+        providers/badgehq/BadgeHQCardStyle.cpp
+        providers/badgehq/BadgeHQCardStyle.hpp
         providers/badgehq/BadgeHQChatBadges.cpp
         providers/badgehq/BadgeHQChatBadges.hpp
         providers/badgehq/BadgeHQData.cpp
@@ -1032,6 +1035,8 @@ set(SOURCE_FILES
         widgets/dialogs/UpdateDialog.hpp
         widgets/dialogs/UserInfoPopup.cpp
         widgets/dialogs/UserInfoPopup.hpp
+        widgets/dialogs/BadgeHQLookView.cpp
+        widgets/dialogs/BadgeHQLookView.hpp
         widgets/dialogs/UserBadgesView.cpp
         widgets/dialogs/UserBadgesView.hpp
         widgets/dialogs/UserLogsView.cpp

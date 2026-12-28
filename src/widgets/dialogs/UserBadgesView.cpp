@@ -531,8 +531,15 @@ void UserBadgesView::prefetch()
     }
 }
 
+void UserBadgesView::setSeeThrough(bool seeThrough)
+{
+    this->seeThrough_ = seeThrough;
+    this->refreshStyle(this->scale_);
+}
+
 void UserBadgesView::refreshStyle(float scale)
 {
+    this->scale_ = scale;
     const auto font = getApp()->getFonts()->getFont(FontStyle::UiMedium, scale);
     const auto *theme = getTheme();
     auto palette = this->palette();
@@ -544,7 +551,7 @@ void UserBadgesView::refreshStyle(float scale)
                      theme->tabs.selected.backgrounds.regular);
     palette.setColor(QPalette::ButtonText, theme->window.text);
     this->setPalette(palette);
-    this->setAutoFillBackground(true);
+    this->setAutoFillBackground(!this->seeThrough_);
 
     for (auto *widget : this->findChildren<QWidget *>())
     {
@@ -557,8 +564,10 @@ void UserBadgesView::refreshStyle(float scale)
     auto gridPalette = palette;
     gridPalette.setColor(QPalette::Window, theme->messages.backgrounds.regular);
     this->scrollArea_->viewport()->setPalette(gridPalette);
-    this->scrollArea_->viewport()->setAutoFillBackground(true);
+    this->scrollArea_->viewport()->setAutoFillBackground(!this->seeThrough_);
     this->grid_->setPalette(gridPalette);
+    // a scroll area turns this on for its widget
+    this->grid_->setAutoFillBackground(!this->seeThrough_);
 
     this->grid_->setStyle(scale, font,
                           theme->messages.textColors.regular.darker(145));
@@ -574,6 +583,7 @@ void UserBadgesView::reset()
     this->grid_->setSections({});
     this->updateStatus();
     this->globalBadgeCountChanged.invoke(-1);
+    this->profileChanged.invoke({});
 }
 
 void UserBadgesView::load()
@@ -686,6 +696,7 @@ void UserBadgesView::applyProfile(const QByteArray &payload)
     this->updateStatus();
     this->globalBadgeCountChanged.invoke(
         root.value("twitchBadges").toArray().size());
+    this->profileChanged.invoke(root);
 }
 
 void UserBadgesView::updateStatus()

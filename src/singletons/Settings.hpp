@@ -412,6 +412,8 @@ public:
     /// Comma separated source IDs, so new sources start switched on
     QStringSetting badgehqOffSources = {"/badgehq/offSources", ""};
     BoolSetting badgehqStreamNookMember = {"/badgehq/streamNookMember", true};
+    BoolSetting badgehqUsercards = {"/badgehq/usercards", true};
+    BoolSetting badgehqMovingUsercards = {"/badgehq/movingUsercards", true};
     BoolSetting useCustomFfzModeratorBadges = {
         "/appearance/badges/useCustomFfzModeratorBadges", true};
     BoolSetting useCustomFfzVipBadges = {

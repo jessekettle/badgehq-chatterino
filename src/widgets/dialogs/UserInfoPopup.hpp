@@ -5,6 +5,8 @@
 #pragma once
 
 #include "singletons/Paths.hpp"
+#include "messages/Image.hpp"
+#include "providers/badgehq/BadgeHQCardStyle.hpp"
 #include "providers/twitch/TwitchNameHistory.hpp"
 #include "widgets/BaseWindow.hpp"
 #include "widgets/DraggablePopup.hpp"
@@ -13,11 +15,15 @@
 #include <pajlada/signals/signal.hpp>
 #include <QColor>
 #include <QDateTime>
+#include <QElapsedTimer>
+#include <QImage>
+#include <QJsonObject>
 #include <QPixmap>
 #include <QPointer>
 #include <QSize>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 #include <chrono>
 #include <cstdint>
@@ -58,6 +64,8 @@ class PixmapButton;
 class DrawnButton;
 class LiveIndicator;
 class ModeratorCommentsView;
+class BadgeHQLookView;
+class CardEdge;
 class UserBadgesView;
 class UserLogsView;
 class UserRolesView;
@@ -87,6 +95,8 @@ public:
 
 protected:
     bool event(QEvent *event) override;
+    void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void themeChangedEvent() override;
     void scaleChangedEvent(float scale) override;
     void windowDeactivationEvent() override;
@@ -136,6 +146,18 @@ private:
     void toggleUserBadges();
     void openSevenTVUser();
     void refreshUsercardActionPlacements();
+    /// Their BadgeHQ look: badges and painted name, and their own card style
+    void applyBadgeHQProfile(const QJsonObject &profile);
+    void refreshCardStyle();
+    /// The card without the ring round it
+    QRectF cardRect() const;
+    qreal cardRadius() const;
+    /// Where the style's animations are
+    double cardSecs() const;
+    void drawCard();
+    void drawCardEdge(QPainter &painter);
+    void placeCardParts();
+    void moveCard();
     bool crossActionAvailable() const;
     void runCrossAction(const QString &command);
     void appendPlacedUsercardActions(QMenu *menu);
@@ -379,6 +401,10 @@ private:
         UserLogsView *logsView = nullptr;
         UserRolesView *rolesView = nullptr;
         UserBadgesView *badgesView = nullptr;
+        BadgeHQLookView *badgehqLook = nullptr;
+        CardEdge *cardEdge = nullptr;
+        CardEdge *avatarFrame = nullptr;
+        QWidget *actionRow = nullptr;
 
         LabelButton *usercardLabel = nullptr;
         LabelButton *commentsLabel = nullptr;
@@ -397,6 +423,13 @@ private:
 
         TimeoutWidget *timeoutWidget = nullptr;
     } ui_;
+
+    QJsonObject badgehqProfile_;
+    std::unique_ptr<badgehq::CardPainter> cardPainter_;
+    QImage card_;
+    ImagePtr avatarFrameImage_;
+    QTimer cardTimer_;
+    QElapsedTimer cardClock_;
 
     QMovie *seventvAvatar_ = nullptr;
     QSize seventvAvatarSourceSize_;

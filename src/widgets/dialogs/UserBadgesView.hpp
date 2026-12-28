@@ -2,6 +2,7 @@
 
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
+#include <QJsonObject>
 #include <QString>
 #include <QWidget>
 
@@ -37,6 +38,11 @@ public:
 
     /// How many global Twitch badges the user owns, or -1 when unknown.
     pajlada::Signals::Signal<qsizetype> globalBadgeCountChanged;
+    /// Their whole BadgeHQ profile, empty while there isn't one.
+    pajlada::Signals::Signal<const QJsonObject &> profileChanged;
+
+    /// Lets the card behind this show through.
+    void setSeeThrough(bool seeThrough);
 
 private:
     void reset();
@@ -51,6 +57,8 @@ private:
     bool activated_{};
     bool loaded_{};
     bool loading_{};
+    bool seeThrough_{};
+    float scale_{1.0F};
 
     Label *statusLabel_{};
     QPushButton *retryButton_{};

@@ -77,6 +77,7 @@
 #include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/PixmapButton.hpp"
+#include "widgets/dialogs/BadgeHQLookView.hpp"
 #include "widgets/dialogs/EditUserNotesDialog.hpp"
 #include "widgets/dialogs/ModeratorCommentsView.hpp"
 #include "widgets/dialogs/UserLogsView.hpp"
@@ -115,6 +116,7 @@
 #include <QGuiApplication>
 #include <QHelpEvent>
 #include <QIcon>
+#include <QJsonArray>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QLocale>
@@ -2015,6 +2017,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     assert(split != nullptr &&
            "split being nullptr causes lots of bugs down the road");
     this->setWindowTitle("Usercard");
+    if (closeAutomatically)
+    {
+        // no window frame, so BadgeHQ cards can have their round corners
+        this->setAttribute(Qt::WA_TranslucentBackground);
+    }
 
     this->addShortcuts();
     this->signalHolder_.managedConnect(
@@ -2481,10 +2488,33 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     }
 
     layout->addWidget(profileHeader);
+
+    auto *look = new BadgeHQLookView(this);
+    look->hide();
+    look->onRankClicked = [this] {
+        QUrl url(u"https://www.badgehq.xyz/leaderboard"_s);
+        QUrlQuery query;
+        query.addQueryItem(u"user"_s, this->userName_.toLower());
+        url.setQuery(query);
+        openYouTubeUrl(url);
+    };
+    look->onCountClicked = [this] {
+        this->showActivityPage(ActivityPage::Badges);
+    };
+    look->onProfileClicked = [this] {
+        this->ui_.badgesView->openProfile();
+    };
+    this->ui_.badgehqLook = look;
+    layout->addWidget(look);
     layout.emplace<Line>(false);
 
     // second line
-    auto user = layout.emplace<QHBoxLayout>().withoutMargin();
+    auto *actionRow = new QWidget(this);
+    this->ui_.actionRow = actionRow;
+    layout->addWidget(actionRow);
+    auto user = LayoutCreator<QWidget>(actionRow)
+                    .setLayoutType<QHBoxLayout>()
+                    .withoutMargin();
     {
         user->addStretch(1);
         auto usercard = user.emplace<LabelButton>("Usercard", this)
@@ -2773,10 +2803,45 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         [this](qsizetype count) {
             this->updateBadgeCountRow(count);
         });
+    std::ignore = this->ui_.badgesView->profileChanged.connect(
+        [this](const QJsonObject &profile) {
+            this->applyBadgeHQProfile(profile);
+        });
     this->refreshBadgeCountStyle();
     activityStack->addWidget(this->ui_.badgesView);
     activityStack->setCurrentWidget(messagesPage);
     layout->addWidget(activityStack);
+
+    this->ui_.avatarFrame = new CardEdge(this);
+    this->ui_.avatarFrame->draw = [this](QPainter &painter) {
+        const auto pixmap = this->avatarFrameImage_
+                                ? this->avatarFrameImage_->pixmapOrLoad()
+                                : std::nullopt;
+        if (pixmap && this->ui_.avatarButton->isVisible())
+        {
+            painter.setRenderHint(QPainter::SmoothPixmapTransform);
+            painter.drawPixmap(this->ui_.avatarFrame->rect(), *pixmap);
+        }
+    };
+    this->ui_.cardEdge = new CardEdge(this);
+    this->ui_.cardEdge->draw = [this](QPainter &painter) {
+        this->drawCardEdge(painter);
+    };
+    this->cardTimer_.setInterval(33);
+    this->cardTimer_.setTimerType(Qt::PreciseTimer);
+    QObject::connect(&this->cardTimer_, &QTimer::timeout, this, [this] {
+        this->moveCard();
+    });
+    getSettings()->badgehqUsercards.connect(
+        [this](bool) {
+            this->applyBadgeHQProfile(QJsonObject(this->badgehqProfile_));
+        },
+        this->signalHolder_, false);
+    getSettings()->badgehqMovingUsercards.connect(
+        [this](bool) {
+            this->refreshCardStyle();
+        },
+        this->signalHolder_, false);
 
     this->enableResize(getSettings()->usercardPopupSize, {}, false,
                        ResizeMode::Always);
@@ -2846,6 +2911,8 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
             }
             this->ui_.identityBadges->updateGeometry();
             this->ui_.identityBadges->update();
+            this->ui_.badgehqLook->update();
+            this->ui_.avatarFrame->update();
             static_cast<UsercardPaintButton *>(this->ui_.identityPaint)
                 ->refreshAfterImageLayout();
         });
@@ -2866,6 +2933,19 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
             auto *paint = static_cast<UsercardPaintButton *>(
                 this->ui_.identityPaint);
             paint->refreshAnimationFrame();
+            if (this->cardTimer_.isActive())
+            {
+                // moveCard draws these too, once per frame
+                return;
+            }
+            if (this->ui_.badgehqLook->hasAnimatedImages())
+            {
+                this->ui_.badgehqLook->update();
+            }
+            if (this->avatarFrameImage_ && this->avatarFrameImage_->animated())
+            {
+                this->ui_.avatarFrame->update();
+            }
         });
     this->signalHolder_.managedConnect(
         getApp()->getFonts()->fontChanged, [this] {
@@ -2947,6 +3027,261 @@ void UserInfoPopup::themeChangedEvent()
     this->ui_.rolesView->refreshStyle(this->scale());
     this->ui_.badgesView->refreshStyle(this->scale());
     this->refreshBadgeCountStyle();
+    this->refreshCardStyle();
+}
+
+void UserInfoPopup::applyBadgeHQProfile(const QJsonObject &profile)
+{
+    this->badgehqProfile_ = profile;
+    const bool show = !profile.isEmpty() && getSettings()->badgehqUsercards;
+    if (show)
+    {
+        this->ui_.badgehqLook->setProfile(profile);
+    }
+    this->ui_.badgehqLook->setVisible(show);
+
+    const auto frame =
+        profile["jiltvFrame"_L1].toObject()["image"_L1].toString();
+    this->avatarFrameImage_ =
+        show && frame.startsWith(u"https://"_s) ? Image::fromUrl(Url{frame})
+                                                : nullptr;
+
+    this->cardClock_.start();
+    this->refreshCardStyle();
+    this->updateIdentityStripVisibility();
+    this->updateBadgeCountRow(
+        profile.isEmpty() ? -1 : profile["twitchBadges"_L1].toArray().size());
+    this->refitToContent();
+}
+
+void UserInfoPopup::refreshCardStyle()
+{
+    if (this->ui_.cardEdge == nullptr)
+    {
+        // still being built
+        return;
+    }
+
+    std::optional<badgehq::CardStyle> style;
+    // their styles are dark with light text
+    if (getSettings()->badgehqUsercards && !getTheme()->isLightTheme())
+    {
+        style = badgehq::parseCardStyle(
+            this->badgehqProfile_["profileTheme"_L1].toObject());
+    }
+    const bool had = this->cardPainter_ != nullptr;
+    if (!style)
+    {
+        this->cardPainter_.reset();
+    }
+    else if (!had || this->cardPainter_->style() != *style)
+    {
+        this->cardPainter_ = std::make_unique<badgehq::CardPainter>(*style);
+    }
+    this->card_ = {};
+
+    const bool styled = this->cardPainter_ != nullptr;
+    this->ui_.badgehqLook->setStyled(styled);
+    if (styled || had)
+    {
+        auto *messages = this->ui_.latestMessages;
+        messages->setTransparentBackground(false);
+        messages->updateColorTheme();
+        messages->setTransparentBackground(styled);
+        this->ui_.badgesView->setSeeThrough(styled);
+    }
+
+    const auto margin =
+        styled ? qCeil(this->cardPainter_->margin() * this->scale()) : 0;
+    this->getLayoutContainer()->layout()->setContentsMargins(margin, margin,
+                                                             margin, margin);
+    this->ui_.cardEdge->setVisible(styled);
+    this->refreshBannerVisibility();
+    this->placeCardParts();
+
+    const bool moving = styled && getSettings()->badgehqMovingUsercards;
+    if (moving && !this->cardTimer_.isActive())
+    {
+        this->cardTimer_.start();
+    }
+    else if (!moving)
+    {
+        this->cardTimer_.stop();
+    }
+    this->update();
+}
+
+QRectF UserInfoPopup::cardRect() const
+{
+    const auto margin =
+        this->cardPainter_
+            ? qCeil(this->cardPainter_->margin() * this->scale())
+            : 0;
+    return QRectF(this->rect()).adjusted(margin, margin, -margin, -margin);
+}
+
+qreal UserInfoPopup::cardRadius() const
+{
+    // Windows rounds its own frames by this much
+    constexpr qreal FRAME_RADIUS = 8;
+    constexpr qreal DEFAULT_RADIUS = 6;
+    const auto margin = this->cardPainter_->margin();
+    if (!this->closeAutomatically_)
+    {
+        return std::max(0.0, FRAME_RADIUS - margin);
+    }
+    const auto picked = this->cardPainter_->style().radius;
+    return (picked < 0 ? DEFAULT_RADIUS : picked) * this->scale();
+}
+
+double UserInfoPopup::cardSecs() const
+{
+    // somewhere the glints show, for when nothing should move
+    constexpr double STILL = 1.1;
+    return getSettings()->badgehqMovingUsercards
+               ? static_cast<double>(this->cardClock_.elapsed()) / 1000
+               : STILL;
+}
+
+void UserInfoPopup::drawCard()
+{
+    const auto dpr = this->devicePixelRatioF();
+    const auto size = (this->cardRect().size() * dpr).toSize();
+    if (size.isEmpty())
+    {
+        return;
+    }
+    this->card_ = this->cardPainter_->background(
+        size, this->scale() * dpr, this->cardSecs(),
+        getTheme()->window.background);
+    this->card_.setDevicePixelRatio(dpr);
+}
+
+void UserInfoPopup::moveCard()
+{
+    if (!this->cardPainter_ || !this->isVisible())
+    {
+        return;
+    }
+    if (this->cardPainter_->moves())
+    {
+        this->drawCard();
+        this->update();
+        return;
+    }
+
+    if (this->ui_.badgehqLook->hasAnimatedImages())
+    {
+        this->ui_.badgehqLook->update();
+    }
+    if (this->avatarFrameImage_ && this->avatarFrameImage_->animated())
+    {
+        this->ui_.avatarFrame->update();
+    }
+    if (this->cardPainter_->hasBorder())
+    {
+        // just the ring and the corners
+        const auto inner =
+            this->cardRect().adjusted(1, 1, -1, -1).toAlignedRect();
+        const auto corner = qCeil(this->cardRadius());
+        const QRegion ring =
+            QRegion(this->rect()) -
+            inner.adjusted(corner, 0, -corner, 0) -
+            inner.adjusted(0, corner, 0, -corner);
+        this->ui_.cardEdge->update(ring);
+    }
+}
+
+void UserInfoPopup::paintEvent(QPaintEvent *event)
+{
+    if (!this->cardPainter_)
+    {
+        if (this->testAttribute(Qt::WA_TranslucentBackground))
+        {
+            QPainter painter(this);
+            painter.fillRect(this->rect(),
+                             this->palette().color(QPalette::Window));
+        }
+        DraggablePopup::paintEvent(event);
+        return;
+    }
+
+    if (this->card_.isNull())
+    {
+        this->drawCard();
+    }
+    QPainter painter(this);
+    if (!this->closeAutomatically_)
+    {
+        painter.fillRect(this->rect(), getTheme()->window.background);
+    }
+    const auto card = this->cardRect();
+    painter.drawImage(card.topLeft(), this->card_);
+
+    // darker under the actions and messages
+    const auto from = [&](const QWidget *widget) {
+        return static_cast<qreal>(widget->mapTo(this, QPoint{}).y());
+    };
+    const auto actions = from(this->ui_.actionRow);
+    const auto messages = from(this->ui_.activityStack);
+    painter.fillRect(QRectF(card.left(), actions, card.width(),
+                            messages - actions),
+                     QColor(10, 9, 14, 115));
+    painter.fillRect(QRectF(card.left(), messages, card.width(),
+                            card.bottom() - messages),
+                     QColor(10, 9, 14, 89));
+}
+
+void UserInfoPopup::drawCardEdge(QPainter &painter)
+{
+    if (!this->cardPainter_)
+    {
+        return;
+    }
+    const auto card = this->cardRect();
+    const auto radius = this->cardRadius();
+    if (this->closeAutomatically_)
+    {
+        QPainterPath outside;
+        outside.addRect(QRectF(this->rect()));
+        QPainterPath inside;
+        inside.addRoundedRect(card, radius, radius);
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
+        painter.fillPath(outside - inside, Qt::black);
+        painter.restore();
+    }
+    this->cardPainter_->paintBorder(painter, card, radius, this->scale(),
+                                    this->cardSecs());
+}
+
+void UserInfoPopup::placeCardParts()
+{
+    if (this->ui_.cardEdge == nullptr)
+    {
+        return;
+    }
+    auto *frame = this->ui_.avatarFrame;
+    frame->setVisible(this->avatarFrameImage_ != nullptr);
+    if (this->avatarFrameImage_)
+    {
+        // a fifth bigger than the picture
+        const auto *avatar = this->ui_.avatarButton;
+        const auto grow = avatar->width() / 10;
+        frame->setGeometry(QRect(avatar->mapTo(this, QPoint{}), avatar->size())
+                               .adjusted(-grow, -grow, grow, grow));
+        frame->raise();
+    }
+    this->ui_.cardEdge->setGeometry(this->rect());
+    this->ui_.cardEdge->raise();
+}
+
+void UserInfoPopup::resizeEvent(QResizeEvent *event)
+{
+    DraggablePopup::resizeEvent(event);
+    this->card_ = {};
+    this->placeCardParts();
 }
 
 bool UserInfoPopup::event(QEvent *event)
@@ -2962,6 +3297,7 @@ bool UserInfoPopup::event(QEvent *event)
     if (event->type() == QEvent::LayoutRequest)
     {
         const bool result = DraggablePopup::event(event);
+        this->placeCardParts();
         // Something in the card grew (a row loaded in, the badge row wrapped).
         // The window's minimum is set by hand, so the layout can't grow it
         // itself and the bottom of the message list would be cut off.
@@ -3481,7 +3817,7 @@ void UserInfoPopup::refreshBannerVisibility()
         const bool hidden = getApp()->getStreamerMode()->isEnabled() &&
                             getSettings()->streamerModeHideUsercardBanners;
         this->ui_.ivrBanner->setVisible(getSettings()->showUsercardBanners &&
-                                        !hidden &&
+                                        !hidden && !this->cardPainter_ &&
                                         this->ui_.ivrBanner->hasPixmap());
         if (getSettings()->showUsercardBanners && !hidden &&
             !this->ui_.ivrBanner->hasPixmap() && !this->ivrBannerLoading_ &&
@@ -4134,7 +4470,8 @@ void UserInfoPopup::updateUserBadgesContext()
     this->ui_.badgesView->setContext(available ? this->userName_ : QString{});
     // The global badge count under the chatter count needs the BadgeHQ
     // profile, so it's only fetched while BadgeHQ badges are turned on.
-    if (available && getSettings()->showBadgesBadgeHQ)
+    if (available && (getSettings()->showBadgesBadgeHQ ||
+                      getSettings()->badgehqUsercards))
     {
         this->ui_.badgesView->prefetch();
     }
@@ -4156,7 +4493,9 @@ void UserInfoPopup::updateBadgeCountRow(qsizetype globalBadges)
         return;
     }
     const bool wasVisible = this->ui_.badgeCountRow->isVisibleTo(this);
-    if (globalBadges < 0 || !this->userBadgesActionAvailable() ||
+    // the BadgeHQ look has it too
+    if (this->ui_.badgehqLook->isVisibleTo(this) || globalBadges < 0 ||
+        !this->userBadgesActionAvailable() ||
         !getSettings()->showBadgesBadgeHQ)
     {
         this->ui_.badgeCountRow->hide();
@@ -6735,7 +7074,8 @@ void UserInfoPopup::updateIdentityStripVisibility()
     const auto *paint =
         static_cast<UsercardPaintButton *>(this->ui_.identityPaint);
     const bool badgesVisible =
-        getSettings()->showUsercardBadges && !badges->empty();
+        getSettings()->showUsercardBadges && !badges->empty() &&
+        !this->ui_.badgehqLook->isVisibleTo(this);
     const bool paintVisible = !this->isYouTube_ && !this->isTikTok_ &&
                               getSettings()->showUsercardSevenTVPaint &&
                               paint->paint() != nullptr;

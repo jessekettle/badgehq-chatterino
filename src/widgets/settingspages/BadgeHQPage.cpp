@@ -92,6 +92,18 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
                      "BadgeHQ has its own order.")
         ->addTo(layout);
 
+    layout.addTitle("Usercards");
+    SettingWidget::checkbox("Show BadgeHQ looks", s.badgehqUsercards)
+        ->addKeywords({"usercard", "backdrop", "border", "profile"})
+        ->setTooltip("People's worn badges, painted name, leaderboard place, "
+                     "backdrop and border from badgehq.xyz")
+        ->addTo(layout);
+    SettingWidget::checkbox("Move backdrops, borders and effects",
+                            s.badgehqMovingUsercards)
+        ->addKeywords({"usercard", "animate", "animations"})
+        ->conditionallyEnabledBy(s.badgehqUsercards)
+        ->addTo(layout);
+
     layout.addTitle("Animations");
     SettingWidget::checkbox("Smooth animations", s.smoothAnimations)
         ->addTo(layout);
