@@ -148,6 +148,8 @@ struct VanityChoice {
     QString shortName;
     QString description;
     bool owned = true;
+    /// Heading this is shown under, if any
+    QString section;
 };
 
 struct SevenTVVanityCacheEntry {
@@ -1451,9 +1453,20 @@ public:
         qDeleteAll(this->tiles_);
         this->tiles_.clear();
         this->tilesByKey_.clear();
+        qDeleteAll(this->headings_);
+        this->headings_.clear();
         this->selected_ = selected;
         for (auto &choice : choices)
         {
+            if (!choice.section.isEmpty() &&
+                !this->headings_.contains(choice.section))
+            {
+                auto *heading = new QLabel(choice.section, this->content_);
+                heading->setObjectName(QStringLiteral("VanitySectionTitle"));
+                heading->setFont(getApp()->getFonts()->getFont(
+                    FontStyle::UiMediumBold, this->uiScale_));
+                this->headings_.insert(choice.section, heading);
+            }
             auto *tile =
                 new VanityChoiceTile(std::move(choice), this->kind_,
                                      previewText, previewColor, this->content_);
@@ -1639,7 +1652,13 @@ private:
         const int tileHeight =
             qRound((this->kind_ == VanityChoiceKind::Paint ? 46 : 58) *
                    this->uiScale_);
-        int visibleIndex = 0;
+        int row = 0;
+        int column = 0;
+        QString section;
+        for (auto *heading : this->headings_)
+        {
+            heading->hide();
+        }
         for (auto *tile : this->tiles_)
         {
             const bool visible = this->filter_.isEmpty() ||
@@ -1650,10 +1669,31 @@ private:
             {
                 continue;
             }
+            if (tile->choice().section != section)
+            {
+                section = tile->choice().section;
+                if (column > 0)
+                {
+                    column = 0;
+                    ++row;
+                }
+                if (auto *heading = this->headings_.value(section))
+                {
+                    const int gap = qRound(6 * this->uiScale_);
+                    heading->setContentsMargins(2, row > 0 ? 2 * gap : 2, 2,
+                                                gap);
+                    this->grid_->addWidget(heading, row, 0, 1, columns);
+                    heading->show();
+                    ++row;
+                }
+            }
             tile->setTileSize(tileWidth, tileHeight);
-            this->grid_->addWidget(tile, visibleIndex / columns,
-                                   visibleIndex % columns);
-            ++visibleIndex;
+            this->grid_->addWidget(tile, row, column);
+            if (++column == columns)
+            {
+                column = 0;
+                ++row;
+            }
         }
         this->reflowing_ = false;
         QTimer::singleShot(0, this, [this] {
@@ -1676,6 +1716,7 @@ private:
     QGridLayout *grid_{};
     QVector<VanityChoiceTile *> tiles_;
     QHash<QString, VanityChoiceTile *> tilesByKey_;
+    QHash<QString, QLabel *> headings_;
     QString selected_;
     /// Matches no tile unless set
     QString alsoSelected_ = QStringLiteral("\n");
@@ -4628,9 +4669,13 @@ void VanityDialog::populateBadgeHQChoices()
         const auto &own = *this->badgeHQ_;
         const bool hasStaff = !own.staffBadges.empty();
         QVector<VanityChoice> choices;
-        const auto add = [&choices](const QString &prefix,
-                                    const std::vector<badgehq::OwnedBadge>
-                                        &owned) {
+        // most people have no staff badge and don't need headings
+        const auto staffSection = QStringLiteral("Staff badges");
+        const auto otherSection =
+            hasStaff ? QStringLiteral("Your other badges") : QString{};
+        const auto add = [&choices](
+                             const QString &prefix, const QString &section,
+                             const std::vector<badgehq::OwnedBadge> &owned) {
             for (const auto &badge : owned)
             {
                 // "Ruby Supporter" doesn't fit a tile
@@ -4640,7 +4685,8 @@ void VanityDialog::populateBadgeHQChoices()
                     shortName.chop(10);
                 }
                 choices.push_back({prefix + badge.id, badge.title, badge.image,
-                                   shortName, badge.description, true});
+                                   shortName, badge.description, true,
+                                   section});
             }
         };
         if (hasStaff)
@@ -4649,8 +4695,8 @@ void VanityDialog::populateBadgeHQChoices()
                                QStringLiteral("No staff badge"), {},
                                QStringLiteral("No staff"),
                                QStringLiteral("Do not show a staff badge."),
-                               true});
-            add(BADGEHQ_STAFF_PREFIX, own.staffBadges);
+                               true, staffSection});
+            add(BADGEHQ_STAFF_PREFIX, staffSection, own.staffBadges);
         }
         if (!own.badges.empty())
         {
@@ -4659,8 +4705,8 @@ void VanityDialog::populateBadgeHQChoices()
                  hasStaff
                      ? QStringLiteral("Only show your staff badge.")
                      : QStringLiteral("Do not show a BadgeHQ badge."),
-                 true});
-            add({}, own.badges);
+                 true, otherSection});
+            add({}, otherSection, own.badges);
         }
 
         if (choices.isEmpty())
@@ -4672,7 +4718,7 @@ void VanityDialog::populateBadgeHQChoices()
         else if (hasStaff && !own.badges.empty())
         {
             this->badgeHQHint_->setText(QStringLiteral(
-                "Choose a staff badge and one other badge. Everyone using "
+                "Choose one from each section. Everyone using "
                 "BadgeHQ sees them."));
         }
         else
