@@ -532,6 +532,7 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/user", &commands::user);
 
     this->registerCommand("/usercard", &commands::openUsercard);
+    this->registerCommand("/card", &commands::openUsercard);
     this->registerCommand("/vanity", &commands::vanity);
     this->registerCommand("/selfbot", &commands::selfbot);
 

@@ -2,6 +2,7 @@
 - Major: Added BadgeHQ looks to usercards, with the person's backdrop, border, badges and painted name.
 - Major: Added BadgeHQ badges to `/vanity`, and an Order tab that reorders and disables your badges on BadgeHQ.
 - Minor: Added Twitch, BadgeHQ and 3rd party badge buttons to usercards.
+- Minor: Added `/card <username>`, a shorter `/usercard`.
 - Minor: Added a setting for usercard size.
 - Minor: Usercards now start plain and fade into the person's own look.
 - Minor: Channel names on tabs now show in their 7TV paint.

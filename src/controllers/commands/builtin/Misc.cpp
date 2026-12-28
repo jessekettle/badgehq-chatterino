@@ -2160,7 +2160,7 @@ QString openUsercard(const CommandContext &ctx)
             {
                 channel->addSystemMessage(
                     "Log in to a Kick account to open your own usercard, or "
-                    "use /usercard <username>.");
+                    "use /card <username>.");
                 return "";
             }
             userName = currentUser->username();
@@ -2173,7 +2173,7 @@ QString openUsercard(const CommandContext &ctx)
             {
                 channel->addSystemMessage(
                     "Log in to a Twitch account to open your own usercard, "
-                    "or use /usercard <username>.");
+                    "or use /card <username>.");
                 return "";
             }
             userName = currentUser->getUserName();

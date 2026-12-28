@@ -153,6 +153,7 @@ QString commandUsage(const QString &command)
         {"/vips", ""},
         {"/warn", "<username> <reason>"},
         {"/chatwarnings", ""},
+        {"/card", "[username] [channel]"},
         {".w", "<username> <message>"},
         {"/w", "<username> <message>"},
         {"/whisper", "<username> <message>"},
