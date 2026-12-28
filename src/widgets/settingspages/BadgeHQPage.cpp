@@ -167,12 +167,12 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
     SettingWidget::checkbox("Animate chat input", s.animateChatInput)
         ->addTo(layout);
 
-    layout.addTitle("What's new");
-    SettingWidget::checkbox("Show what's new after an update",
+    layout.addTitle("Changelog");
+    SettingWidget::checkbox("Show changelog after an update",
                             s.badgehqShowNews)
         ->addKeywords({"changelog", "changes", "news"})
         ->addTo(layout);
-    layout.addButton("See what's new", [this] {
+    layout.addButton("View changelog", [this] {
         showBadgeHQNews(this->window());
     });
 

@@ -9,6 +9,7 @@
 #include "singletons/WindowManager.hpp"
 #include "util/PostToThread.hpp"
 #include "widgets/BaseWindow.hpp"
+#include "widgets/dialogs/BadgeHQNews.hpp"
 #include "widgets/dialogs/UpdateDialog.hpp"
 
 #include <QApplication>
@@ -1231,13 +1232,7 @@ void MoltorinoUpdater::showUpdateDialog()
 
 void MoltorinoUpdater::showFullChangelog()
 {
-    const auto build = this->targetBuild().isEmpty()
-                           ? Version::instance().internalVersion()
-                           : this->targetBuild();
-    QMessageBox::information(
-        QApplication::activeWindow(), "BadgeHQ Chatterino Changelog",
-        QString("No changelog is available for %1.")
-            .arg(build.toHtmlEscaped()));
+    showBadgeHQNews(QApplication::activeWindow());
 }
 
 void MoltorinoUpdater::setStatus(MoltorinoUpdateStatus status,

@@ -1,15 +1,18 @@
 #include "widgets/dialogs/BadgeHQNews.hpp"
 
+#include "common/Version.hpp"
+#include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
-#include "widgets/helper/SettingsTheme.hpp"
+#include "widgets/BaseWindow.hpp"
+#include "widgets/Label.hpp"
 
 #include <QCryptographicHash>
-#include <QDialog>
+#include <QDialogButtonBox>
 #include <QFile>
-#include <QHBoxLayout>
 #include <QPointer>
 #include <QPushButton>
 #include <QTextBrowser>
+#include <QTextDocument>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -27,9 +30,10 @@ QByteArray newsText()
 
 }  // namespace
 
+// Same window as the update dialog
 void showBadgeHQNews(QWidget *parent)
 {
-    static QPointer<QDialog> open;
+    static QPointer<BaseWindow> open;
     if (open)
     {
         open->raise();
@@ -37,43 +41,39 @@ void showBadgeHQNews(QWidget *parent)
         return;
     }
 
-    const auto &look = settingsTheme();
-    auto *dialog = new QDialog(parent);
-    open = dialog;
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setObjectName("badgehqNews");
-    dialog->setWindowTitle("What's new in BadgeHQ Chatterino");
-    dialog->setStyleSheet(
-        u"QDialog { background: %1; }"
-        "QTextBrowser { background: transparent; border: none; color: %2; }"
-        "QPushButton { background: %3; color: white; border: none; "
-        "border-radius: 6px; padding: 8px 20px; }"
-        "QPushButton:hover { background: #7d45df; }"_s.arg(
-            look.background.name(), look.text.name(), u"#6d35cf"_s));
+    auto *window = new BaseWindow(
+        {BaseWindow::Frameless, BaseWindow::EnableCustomFrame,
+         BaseWindow::Dialog, BaseWindow::DisableLayoutSave},
+        parent);
+    open = window;
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->setWindowTitle("BadgeHQ Chatterino Changelog");
 
-    auto *text = new QTextBrowser(dialog);
-    auto font = text->font();
-    font.setFamily(look.interfaceFontFamily);
-    font.setPixelSize(16);
-    text->setFont(font);
+    auto *layout = new QVBoxLayout;
+    layout->setContentsMargins(18, 16, 18, 14);
+    layout->setSpacing(9);
+    window->getLayoutContainer()->setLayout(layout);
+
+    layout->addWidget(new Label(window, "BadgeHQ Chatterino Changelog",
+                                FontStyle::UiMediumBold));
+    layout->addWidget(
+        new Label(window, u"Version "_s + Version::instance().version()));
+
+    auto *text = new QTextBrowser(window);
+    text->setFrameShape(QFrame::NoFrame);
     text->setOpenExternalLinks(true);
+    text->document()->setIndentWidth(18);
     text->setMarkdown(QString::fromUtf8(newsText()));
+    layout->addWidget(text, 1);
 
-    auto *close = new QPushButton("Close", dialog);
-    close->setFont(font);
-    QObject::connect(close, &QPushButton::clicked, dialog, &QDialog::close);
+    auto *buttons = new QDialogButtonBox(window);
+    auto *close = buttons->addButton("Close", QDialogButtonBox::RejectRole);
+    QObject::connect(close, &QPushButton::clicked, window, &QWidget::close);
+    layout->addWidget(buttons);
 
-    auto *buttons = new QHBoxLayout;
-    buttons->addStretch();
-    buttons->addWidget(close);
-    auto *layout = new QVBoxLayout(dialog);
-    layout->setContentsMargins(20, 16, 20, 20);
-    layout->setSpacing(16);
-    layout->addWidget(text);
-    layout->addLayout(buttons);
-
-    dialog->resize(560, 560);
-    dialog->show();
+    window->resize(qRound(520 * window->scale()),
+                   qRound(500 * window->scale()));
+    window->show();
 }
 
 void showBadgeHQNewsIfUpdated(QWidget *parent)

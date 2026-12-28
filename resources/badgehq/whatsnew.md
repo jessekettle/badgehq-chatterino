@@ -1,23 +1,14 @@
-## 28 December 2026
-
-**Usercards**
-- Usercards show people's BadgeHQ backdrop, border, badges and painted name
-- Twitch, BadgeHQ and 3rd party badges are one click away on every usercard
-- Usercards start as a plain card, then fade into theirs
-- Choose how big usercards are in Settings > BadgeHQ
-
-**Chat box**
-- Enter always sends your message, use Tab to pick an emote or name
-- Typing # no longer brings up PotatBotat's commands
-
-**Badges**
-- Badges from every source on BadgeHQ show in chat
-- Pick your BadgeHQ badges in /vanity
-- Reorder and disable your badges in /vanity, saved to your BadgeHQ profile
-- Turn every badge on or off at once in Settings > BadgeHQ
-
-**Look**
-- BadgeHQ theme, in dark and light
-- Chat rows are one colour unless you turn on alternating ones
-- Channel names on tabs show in their 7TV paint
-- Tab animations and typing animation
+- Major: Added badges from every source on BadgeHQ to chat.
+- Major: Added BadgeHQ looks to usercards, with the person's backdrop, border, badges and painted name.
+- Major: Added BadgeHQ badges to `/vanity`, and an Order tab that reorders and disables your badges on BadgeHQ.
+- Minor: Added Twitch, BadgeHQ and 3rd party badge buttons to usercards.
+- Minor: Added a setting for usercard size.
+- Minor: Usercards now start plain and fade into the person's own look.
+- Minor: Channel names on tabs now show in their 7TV paint.
+- Minor: Added BadgeHQ and BadgeHQ Light themes.
+- Minor: Added tab and typing animations.
+- Minor: Added a switch that turns every badge on or off.
+- Minor: PotatBotat commands are no longer suggested after `#`, unless you turn them on.
+- Bugfix: Fixed Enter picking an emote or name instead of sending your message.
+- Bugfix: Fixed alternating row colours showing while the setting was off.
+- Bugfix: Fixed several sections staying highlighted in the settings menu.
