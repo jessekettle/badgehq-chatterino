@@ -36,6 +36,8 @@ constexpr int POLL_INTERVAL = 60 * 1000;
 /// How often lists are reloaded when there's no version to go by
 constexpr qint64 RELOAD_INTERVAL = 10 * 60 * 1000;
 constexpr qint64 OWN_RELOAD_INTERVAL = 30 * 60 * 1000;
+/// How long an own badge change is kept over the list
+constexpr qint64 WORN_INTERVAL = 10 * 60 * 1000;
 constexpr int BADGE_SIZE = 18;
 
 struct FeedInfo {
@@ -265,6 +267,28 @@ std::shared_ptr<const Emote> BadgeHQBadges::emote(
     return emote;
 }
 
+std::shared_ptr<const Emote> BadgeHQBadges::ownBadge(const QString &id) const
+{
+    const auto snapshot = this->snapshot();
+    const auto &list = snapshot->lists()[static_cast<size_t>(Feed::BadgeHQ)];
+    const auto badge = list ? list->byID.value(id) : nullptr;
+    return badge ? this->emote(badge) : nullptr;
+}
+
+void BadgeHQBadges::setWorn(const QString &userID, const QStringList &ids)
+{
+    auto &worn = this->worn_[userID];
+    worn.ids = ids;
+    worn.since.start();
+
+    const auto list =
+        this->snapshot()->lists()[static_cast<size_t>(Feed::BadgeHQ)];
+    if (list)
+    {
+        this->apply(Feed::BadgeHQ, this->state(Feed::BadgeHQ).version, list);
+    }
+}
+
 bool BadgeHQBadges::isSourceOn(const QString &provider)
 {
     return !offSources().contains(provider);
@@ -320,6 +344,15 @@ void BadgeHQBadges::loadCached()
 
 void BadgeHQBadges::poll()
 {
+    if (this->worn_.removeIf([](const auto &it) {
+            return it.value().since.hasExpired(WORN_INTERVAL);
+        }) > 0)
+    {
+        // go by the list again
+        this->state(Feed::BadgeHQ).version.clear();
+        this->state(Feed::BadgeHQ).lastLoad.invalidate();
+    }
+
     const auto olderThan = [this](Feed feed, qint64 ms) {
         const auto &lastLoad = this->state(feed).lastLoad;
         return !lastLoad.isValid() || lastLoad.hasExpired(ms);
@@ -434,7 +467,15 @@ void BadgeHQBadges::apply(Feed feed, const QString &version,
     this->state(feed).version = version;
 
     auto lists = this->snapshot()->lists();
-    lists[static_cast<size_t>(feed)] = list;
+    auto &current = lists[static_cast<size_t>(feed)];
+    current = list;
+    if (feed == Feed::BadgeHQ)
+    {
+        for (auto it = this->worn_.cbegin(); it != this->worn_.cend(); ++it)
+        {
+            current = badgehq::withWorn(current, it.key(), it->ids);
+        }
+    }
     auto snapshot =
         std::make_shared<const badgehq::Snapshot>(std::move(lists));
     {

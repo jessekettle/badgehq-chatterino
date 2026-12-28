@@ -100,6 +100,11 @@ constexpr int ORDER_KEY_ROLE = Qt::UserRole;
 constexpr int ORDER_VISIBLE_ROLE = Qt::UserRole + 1;
 constexpr int ORDER_SLOT_ROLE = Qt::UserRole + 2;
 
+const auto BADGEHQ_USER_URL =
+    QStringLiteral("https://www.badgehq.xyz/api/v1/users/twitch/");
+/// Marks staff badges in the BadgeHQ tab, they're picked separately
+const auto BADGEHQ_STAFF_PREFIX = QStringLiteral("staff:");
+
 struct PreviewBadge {
     QString key;
     QString slot;
@@ -1197,7 +1202,8 @@ protected:
         if (this->kind_ == VanityChoiceKind::Badge)
         {
             const QRect imageRect{(width - 27) / 2, 4, 27, 27};
-            if (this->choice_.key.isEmpty())
+            if (this->choice_.key.isEmpty() ||
+                this->choice_.key == BADGEHQ_STAFF_PREFIX)
             {
                 const QRectF symbolRect =
                     QRectF(imageRect).adjusted(5.5, 5.5, -5.5, -5.5);
@@ -1452,7 +1458,8 @@ public:
                 new VanityChoiceTile(std::move(choice), this->kind_,
                                      previewText, previewColor, this->content_);
             tile->setUiScale(this->uiScale_);
-            tile->setSelected(tile->key() == this->selected_);
+            tile->setSelected(tile->key() == this->selected_ ||
+                              tile->key() == this->alsoSelected_);
             const auto visualKey =
                 this->kind_ == VanityChoiceKind::Paint
                     ? SeventvPaints::normalizePaintID(tile->key())
@@ -1493,7 +1500,8 @@ public:
         this->selected_ = selected;
         for (auto *tile : this->tiles_)
         {
-            const bool shouldSelect = tile->key() == selected;
+            const bool shouldSelect =
+                tile->key() == selected || tile->key() == this->alsoSelected_;
             if (tile->isChecked() != shouldSelect)
             {
                 tile->setSelected(shouldSelect);
@@ -1504,6 +1512,13 @@ public:
         {
             this->startVisualRefresh();
         }
+    }
+
+    /// For a grid with two kinds of badges, one of each can be picked
+    void setSelected(const QString &selected, const QString &alsoSelected)
+    {
+        this->alsoSelected_ = alsoSelected;
+        this->setSelected(selected);
     }
 
     void clearSelectedDisplay()
@@ -1662,6 +1677,8 @@ private:
     QVector<VanityChoiceTile *> tiles_;
     QHash<QString, VanityChoiceTile *> tilesByKey_;
     QString selected_;
+    /// Matches no tile unless set
+    QString alsoSelected_ = QStringLiteral("\n");
     QString filter_;
     bool reflowing_ = false;
     float uiScale_ = 1.F;
@@ -2058,6 +2075,7 @@ void VanityDialog::buildUi()
     this->globalBadgePage_ = this->buildTwitchBadgeTab(false);
     this->channelBadgePage_ = this->buildTwitchBadgeTab(true);
     this->sevenTVBadgePage_ = this->buildSevenTVBadgeTab();
+    this->badgeHQPage_ = this->buildBadgeHQTab();
     this->moltorinoBadgePage_ = this->buildMoltorinoBadgeTab();
     this->layoutPage_ = this->buildLayoutTab();
     this->tabs_->addTab(this->colorPage_, QStringLiteral("Color"));
@@ -2065,14 +2083,16 @@ void VanityDialog::buildUi()
     this->tabs_->addTab(this->channelBadgePage_, QStringLiteral("Channel"));
     this->tabs_->addTab(this->sevenTVBadgePage_, QStringLiteral("7TV"));
     this->tabs_->addTab(this->paintPage_, QStringLiteral("Paints"));
+    this->tabs_->addTab(this->badgeHQPage_, QStringLiteral("BadgeHQ"));
     this->tabs_->addTab(this->moltorinoBadgePage_, QStringLiteral("Moltorino"));
     this->tabs_->addTab(this->layoutPage_, QStringLiteral("Order"));
     this->tabs_->setTabToolTip(1, QStringLiteral("Twitch global badge"));
     this->tabs_->setTabToolTip(2, QStringLiteral("Badge for this channel"));
     this->tabs_->setTabToolTip(3, QStringLiteral("7TV badge"));
     this->tabs_->setTabToolTip(4, QStringLiteral("7TV paint"));
-    this->tabs_->setTabToolTip(5, QStringLiteral("Moltorino badge"));
-    this->tabs_->setTabToolTip(6, QStringLiteral("Badge order and visibility"));
+    this->tabs_->setTabToolTip(5, QStringLiteral("BadgeHQ badges"));
+    this->tabs_->setTabToolTip(6, QStringLiteral("Moltorino badge"));
+    this->tabs_->setTabToolTip(7, QStringLiteral("Badge order and visibility"));
     this->mainLayout_->addWidget(this->tabs_, 1);
     QObject::connect(this->tabs_, &QTabWidget::currentChanged, this,
                      [this](int) {
@@ -2132,7 +2152,8 @@ void VanityDialog::buildUi()
     });
     for (auto *grid :
          {this->paintGrid_, this->globalBadgeGrid_, this->channelBadgeGrid_,
-          this->sevenTVBadgeGrid_, this->moltorinoBadgeGrid_})
+          this->sevenTVBadgeGrid_, this->badgeHQGrid_,
+          this->moltorinoBadgeGrid_})
     {
         if (grid != nullptr)
         {
@@ -2434,6 +2455,58 @@ QWidget *VanityDialog::buildSevenTVBadgeTab()
     addGallerySearch(layout, this->sevenTVBadgeGrid_,
                      QStringLiteral("Search 7TV badges"), page);
     layout->addWidget(this->sevenTVBadgeGrid_, 1);
+    return page;
+}
+
+QWidget *VanityDialog::buildBadgeHQTab()
+{
+    auto *page = new QWidget(this->tabs_);
+    page->setObjectName(QStringLiteral("VanityTabPage"));
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(7, 7, 7, 7);
+    layout->setSpacing(6);
+
+    auto *title = new QLabel(QStringLiteral("BadgeHQ badges"), page);
+    title->setObjectName(QStringLiteral("VanitySectionTitle"));
+    layout->addWidget(title);
+    this->badgeHQHint_ = new QLabel(page);
+    this->badgeHQHint_->setObjectName(QStringLiteral("VanityHint"));
+    layout->addWidget(this->badgeHQHint_);
+    this->badgeHQRetryButton_ =
+        new QPushButton(QStringLiteral("Try again"), page);
+    this->badgeHQRetryButton_->hide();
+    QObject::connect(this->badgeHQRetryButton_, &QPushButton::clicked, this,
+                     &VanityDialog::loadBadgeHQState);
+    layout->addWidget(this->badgeHQRetryButton_, 0, Qt::AlignLeft);
+
+    this->badgeHQGrid_ =
+        new VanityChoiceGrid(VanityChoiceKind::Badge, 5, page);
+    this->badgeHQGrid_->selectionChanged = [this](const VanityChoice &choice) {
+        if (choice.key.startsWith(BADGEHQ_STAFF_PREFIX))
+        {
+            this->selectedBadgeHQStaff_ =
+                choice.key.mid(BADGEHQ_STAFF_PREFIX.size());
+            if (!this->selectedBadgeHQStaff_.isEmpty() &&
+                badgehq::isWornAlone(this->selectedBadgeHQBadge_))
+            {
+                this->selectedBadgeHQBadge_.clear();
+            }
+        }
+        else
+        {
+            this->selectedBadgeHQBadge_ = choice.key;
+            if (badgehq::isWornAlone(choice.key))
+            {
+                this->selectedBadgeHQStaff_.clear();
+            }
+        }
+        this->setStatus({});
+        this->populateBadgeHQChoices();
+        this->refreshPreview();
+    };
+    addGallerySearch(layout, this->badgeHQGrid_,
+                     QStringLiteral("Search your BadgeHQ badges"), page);
+    layout->addWidget(this->badgeHQGrid_, 1);
     return page;
 }
 
@@ -2874,7 +2947,8 @@ void VanityDialog::refreshStyle()
     this->refreshColorPreviewChip();
     for (auto *grid :
          {this->paintGrid_, this->globalBadgeGrid_, this->channelBadgeGrid_,
-          this->sevenTVBadgeGrid_, this->moltorinoBadgeGrid_})
+          this->sevenTVBadgeGrid_, this->badgeHQGrid_,
+          this->moltorinoBadgeGrid_})
     {
         if (grid != nullptr)
         {
@@ -2912,6 +2986,10 @@ VanityChoiceGrid *VanityDialog::currentChoiceGrid() const
     if (page == this->sevenTVBadgePage_)
     {
         return this->sevenTVBadgeGrid_;
+    }
+    if (page == this->badgeHQPage_)
+    {
+        return this->badgeHQGrid_;
     }
     if (page == this->moltorinoBadgePage_)
     {
@@ -4235,6 +4313,11 @@ void VanityDialog::populateCurrentTab()
     {
         this->populatePaintChoices();
     }
+    else if (page == this->badgeHQPage_)
+    {
+        this->loadBadgeHQState();
+        this->populateBadgeHQChoices();
+    }
     else if (page == this->moltorinoBadgePage_)
     {
         this->populateMoltorinoBadgeChoices();
@@ -4476,6 +4559,211 @@ void VanityDialog::populateSevenTVBadgeChoices()
         this->accountDisplayName_, this->selectedColor_);
     this->sevenTVBadgeHint_->hide();
     this->sevenTVBadgeChoicesBuilt_ = true;
+}
+
+void VanityDialog::loadBadgeHQState()
+{
+    if (this->badgeHQ_ || this->badgeHQRequestInFlight_)
+    {
+        return;
+    }
+    this->badgeHQRetryButton_->hide();
+    if (this->accountUserId_.isEmpty())
+    {
+        this->badgeHQHint_->setText(
+            QStringLiteral("Log in to Twitch to choose a BadgeHQ badge."));
+        return;
+    }
+
+    this->badgeHQRequestInFlight_ = true;
+    this->badgeHQHint_->setText(
+        QStringLiteral("Loading your BadgeHQ badges..."));
+    NetworkRequest(BADGEHQ_USER_URL + this->accountUserId_)
+        .header("Accept", "application/json")
+        .timeout(15000)
+        .maximumResponseSize(1024 * 1024)
+        .caller(this)
+        .onSuccess([this](const NetworkResult &result) {
+            this->badgeHQRequestInFlight_ = false;
+            auto own = badgehq::parseOwnBadges(result.getData());
+            if (!own)
+            {
+                this->badgeHQHint_->setText(QStringLiteral(
+                    "BadgeHQ sent something this app can't read."));
+                this->badgeHQRetryButton_->show();
+                return;
+            }
+            this->selectedBadgeHQBadge_ = own->badge;
+            this->selectedBadgeHQStaff_ = own->staff;
+            this->useBadgeHQState(std::move(*own));
+        })
+        .onError([this](const NetworkResult &result) {
+            this->badgeHQRequestInFlight_ = false;
+            this->badgeHQHint_->setText(
+                QStringLiteral("Your BadgeHQ badges could not be loaded: ") +
+                result.formatError());
+            this->badgeHQRetryButton_->show();
+        })
+        .execute();
+}
+
+void VanityDialog::useBadgeHQState(badgehq::OwnBadges own)
+{
+    this->badgeHQ_ = std::move(own);
+    this->badgeHQChoicesBuilt_ = false;
+    this->populateBadgeHQChoices();
+    this->refreshPreview();
+}
+
+void VanityDialog::populateBadgeHQChoices()
+{
+    if (!this->badgeHQ_)
+    {
+        return;
+    }
+    const auto staffKey = BADGEHQ_STAFF_PREFIX + this->selectedBadgeHQStaff_;
+    if (!this->badgeHQChoicesBuilt_)
+    {
+        this->badgeHQChoicesBuilt_ = true;
+        const auto &own = *this->badgeHQ_;
+        const bool hasStaff = !own.staffBadges.empty();
+        QVector<VanityChoice> choices;
+        const auto add = [&choices](const QString &prefix,
+                                    const std::vector<badgehq::OwnedBadge>
+                                        &owned) {
+            for (const auto &badge : owned)
+            {
+                // "Ruby Supporter" doesn't fit a tile
+                auto shortName = badge.title;
+                if (shortName.endsWith(QStringLiteral(" Supporter")))
+                {
+                    shortName.chop(10);
+                }
+                choices.push_back({prefix + badge.id, badge.title, badge.image,
+                                   shortName, badge.description, true});
+            }
+        };
+        if (hasStaff)
+        {
+            choices.push_back({BADGEHQ_STAFF_PREFIX,
+                               QStringLiteral("No staff badge"), {},
+                               QStringLiteral("No staff"),
+                               QStringLiteral("Do not show a staff badge."),
+                               true});
+            add(BADGEHQ_STAFF_PREFIX, own.staffBadges);
+        }
+        if (!own.badges.empty())
+        {
+            choices.push_back(
+                {{}, QStringLiteral("No badge"), {}, {},
+                 hasStaff
+                     ? QStringLiteral("Only show your staff badge.")
+                     : QStringLiteral("Do not show a BadgeHQ badge."),
+                 true});
+            add({}, own.badges);
+        }
+
+        if (choices.isEmpty())
+        {
+            this->badgeHQHint_->setText(QStringLiteral(
+                "You don't have any BadgeHQ badges yet. You can get them at "
+                "badgehq.xyz/shop."));
+        }
+        else if (hasStaff && !own.badges.empty())
+        {
+            this->badgeHQHint_->setText(QStringLiteral(
+                "Choose a staff badge and one other badge. Everyone using "
+                "BadgeHQ sees them."));
+        }
+        else
+        {
+            this->badgeHQHint_->setText(QStringLiteral(
+                "Choose a badge. Everyone using BadgeHQ sees it."));
+        }
+        this->badgeHQGrid_->setChoices(
+            std::move(choices), this->selectedBadgeHQBadge_,
+            this->accountDisplayName_, this->selectedColor_);
+    }
+    this->badgeHQGrid_->setSelected(this->selectedBadgeHQBadge_, staffKey);
+}
+
+void VanityDialog::saveBadgeHQ()
+{
+    if (!this->isOriginalAccountCurrent())
+    {
+        this->stopForAccountChange();
+        return;
+    }
+    const auto change =
+        this->badgeHQ_ ? badgehq::nextChange(*this->badgeHQ_,
+                                             this->selectedBadgeHQBadge_,
+                                             this->selectedBadgeHQStaff_)
+                       : std::nullopt;
+    if (!change)
+    {
+        this->saveLayout();
+        return;
+    }
+
+    NetworkRequest(BADGEHQ_USER_URL + this->accountUserId_ +
+                       QStringLiteral("/badge"),
+                   NetworkRequestType::Put)
+        .header("Authorization",
+                QStringLiteral("Bearer ") + normalizedToken(this->accountToken_))
+        .json(*change)
+        .timeout(15000)
+        .maximumResponseSize(1024 * 1024)
+        .caller(this)
+        .onSuccess([this, change = *change](const NetworkResult &result) {
+            auto own = badgehq::parseOwnBadges(result.getData());
+            // asking for the same thing again wouldn't help
+            if (!own || badgehq::nextChange(*own, this->selectedBadgeHQBadge_,
+                                            this->selectedBadgeHQStaff_) ==
+                            change)
+            {
+                this->failSave(
+                    QStringLiteral("BadgeHQ badge"),
+                    QStringLiteral("BadgeHQ did not confirm the change"));
+                return;
+            }
+            this->useBadgeHQState(std::move(*own));
+            if (auto *provider = getApp()->getBadgeHQBadges())
+            {
+                provider->setWorn(
+                    this->accountUserId_,
+                    badgehq::wornBadges(*this->badgeHQ_, this->badgeHQ_->badge,
+                                        this->badgeHQ_->staff));
+            }
+            this->recordSavedChange(QStringLiteral("BadgeHQ badge"));
+            this->saveBadgeHQ();
+        })
+        .onError([this](const NetworkResult &result) {
+            const auto error =
+                result.parseJson().value("error").toString();
+            QString text;
+            if (error == u"invalid_token" || error == u"missing_token" ||
+                error == u"wrong_user")
+            {
+                text = QStringLiteral(
+                    "Reconnect your Twitch account and try again.");
+            }
+            else if (error == u"rate_limited")
+            {
+                text = QStringLiteral(
+                    "Too many changes. Try again in a minute.");
+            }
+            else if (error == u"badge_not_owned" ||
+                     error == u"supporter_only" || error == u"staff_only")
+            {
+                text = QStringLiteral("You no longer have this badge.");
+            }
+            else
+            {
+                text = result.formatError();
+            }
+            this->failSave(QStringLiteral("BadgeHQ badge"), text);
+        })
+        .execute();
 }
 
 void VanityDialog::populateMoltorinoBadgeChoices()
@@ -4898,9 +5186,24 @@ void VanityDialog::refreshPreview()
     if (auto *provider = getApp()->getBadgeHQBadges();
         provider != nullptr && getSettings()->showBadgesBadgeHQ)
     {
-        for (const auto &badge : provider->getBadges({this->accountUserId_}))
+        if (this->badgeHQ_)
         {
-            addBadge(QStringLiteral("bh"), QStringLiteral("BadgeHQ"), badge);
+            for (const auto &id : badgehq::wornBadges(
+                     *this->badgeHQ_, this->selectedBadgeHQBadge_,
+                     this->selectedBadgeHQStaff_))
+            {
+                addBadge(QStringLiteral("bh"), QStringLiteral("BadgeHQ"),
+                         provider->ownBadge(id));
+            }
+        }
+        else
+        {
+            for (const auto &badge :
+                 provider->getBadges({this->accountUserId_}))
+            {
+                addBadge(QStringLiteral("bh"), QStringLiteral("BadgeHQ"),
+                         badge);
+            }
         }
     }
     if (getApp()->getMoltorinoSupporterBadges() != nullptr)
@@ -5453,7 +5756,7 @@ mutation SetActivePaint($id: Id!, $paintId: Id) {
             .execute();
         return;
     }
-    this->saveLayout();
+    this->saveBadgeHQ();
 }
 
 void VanityDialog::saveLayout(bool forceOnlineSync)

@@ -107,7 +107,7 @@ bool parseBadgeHQ(const QJsonObject &root, List &list)
         return false;
     }
 
-    QHash<QString, BadgePtr> badges;
+    auto &badges = list.byID;
     for (const auto &value : root.value("badges").toArray())
     {
         const auto object = value.toObject();
@@ -379,6 +379,130 @@ ListPtr parseList(Feed feed, const QByteArray &payload)
         return nullptr;
     }
     return list;
+}
+
+const OwnedBadge *OwnBadges::find(const QString &id) const
+{
+    for (const auto *owned : {&this->badges, &this->staffBadges})
+    {
+        const auto it = std::ranges::find(*owned, id, &OwnedBadge::id);
+        if (it != owned->end())
+        {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+std::optional<OwnBadges> parseOwnBadges(const QByteArray &payload)
+{
+    const auto root = QJsonDocument::fromJson(payload).object();
+    if (!root.value("badge").isObject())
+    {
+        return std::nullopt;
+    }
+
+    const auto parseOwned = [](const QJsonObject &slot) {
+        std::vector<OwnedBadge> owned;
+        for (const auto &value : slot.value("owned").toArray())
+        {
+            const auto object = value.toObject();
+            const auto id = object.value("id").toString();
+            if (!id.isEmpty())
+            {
+                owned.push_back({
+                    .id = id,
+                    .title = object.value("title").toString(id),
+                    .description = object.value("description").toString(),
+                    .image = webUrl(object.value("image").toString()),
+                });
+            }
+        }
+        return owned;
+    };
+
+    const auto badge = root.value("badge").toObject();
+    const auto staff = root.value("staff").toObject();
+    OwnBadges own{
+        .badges = parseOwned(badge),
+        .staffBadges = parseOwned(staff),
+        .badge = badge.value("selected").toString(),
+        .staff = staff.value("selected").toString(),
+        .animated = {},
+    };
+    const auto animated = root.value("animated").toObject();
+    for (auto it = animated.begin(); it != animated.end(); ++it)
+    {
+        if (it.value().toBool())
+        {
+            own.animated.insert(it.key());
+        }
+    }
+    return own;
+}
+
+bool isWornAlone(const QString &badge)
+{
+    return badge == u"partner";
+}
+
+QStringList wornBadges(const OwnBadges &own, const QString &badge,
+                       const QString &staff)
+{
+    QStringList ids;
+    if (!staff.isEmpty() && !isWornAlone(badge))
+    {
+        ids.append(staff);
+    }
+    if (!badge.isEmpty())
+    {
+        // stays still next to a staff badge
+        const bool animated = ids.isEmpty() && own.animated.contains(badge);
+        ids.append(animated ? badge + QStringLiteral("_animated") : badge);
+    }
+    return ids;
+}
+
+std::optional<QJsonObject> nextChange(const OwnBadges &own,
+                                      const QString &badge,
+                                      const QString &staff)
+{
+    const auto toValue = [](const QString &id) {
+        return id.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(id);
+    };
+    // the badge goes first, a staff badge can't be set next to Partner
+    if (own.badge != badge)
+    {
+        return QJsonObject{{"badge", toValue(badge)}};
+    }
+    if (own.staff != staff && !isWornAlone(badge))
+    {
+        return QJsonObject{{"staff", toValue(staff)}};
+    }
+    return std::nullopt;
+}
+
+ListPtr withWorn(const ListPtr &list, const QString &userID,
+                 const QStringList &ids)
+{
+    std::vector<BadgePtr> worn;
+    for (const auto &id : ids)
+    {
+        if (const auto badge = list->byID.value(id))
+        {
+            worn.push_back(badge);
+        }
+    }
+    auto changed = std::make_shared<List>(*list);
+    if (worn.empty())
+    {
+        changed->ids.erase(userID);
+    }
+    else
+    {
+        changed->ids[userID] = std::move(worn);
+    }
+    return changed;
 }
 
 bool isChannelBadgeSet(QStringView setID)

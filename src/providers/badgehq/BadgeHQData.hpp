@@ -5,6 +5,7 @@
 #include <boost/unordered/unordered_flat_map.hpp>
 #include <QByteArray>
 #include <QHash>
+#include <QJsonObject>
 #include <QSet>
 #include <QString>
 #include <QStringList>
@@ -62,6 +63,7 @@ struct List {
     Owners logins;
 
     /// BadgeHQ list only
+    QHash<QString, BadgePtr> byID;
     QHash<QString, QStringList> orders;
     QHash<QString, QStringList> hidden;
 
@@ -72,6 +74,43 @@ using ListPtr = std::shared_ptr<const List>;
 
 /// Returns null if the payload isn't a list of this kind
 ListPtr parseList(Feed feed, const QByteArray &payload);
+
+struct OwnedBadge {
+    QString id;
+    QString title;
+    QString description;
+    QString image;
+};
+
+/// What an account owns and wears. An empty ID is no badge.
+struct OwnBadges {
+    std::vector<OwnedBadge> badges;
+    std::vector<OwnedBadge> staffBadges;
+    QString badge;
+    QString staff;
+    QSet<QString> animated;
+
+    const OwnedBadge *find(const QString &id) const;
+};
+
+/// Returns nullopt if the payload isn't an account's badges
+std::optional<OwnBadges> parseOwnBadges(const QByteArray &payload);
+
+/// Partner is worn without any other BadgeHQ badge
+bool isWornAlone(const QString &badge);
+
+/// IDs in the badge list of what's worn, staff badge first
+QStringList wornBadges(const OwnBadges &own, const QString &badge,
+                       const QString &staff);
+
+/// The next request needed to wear these, nullopt when they're worn
+std::optional<QJsonObject> nextChange(const OwnBadges &own,
+                                      const QString &badge,
+                                      const QString &staff);
+
+/// `list` with this user's badges replaced
+ListPtr withWorn(const ListPtr &list, const QString &userID,
+                 const QStringList &ids);
 
 /// What the user switched off in the settings
 struct Switches {

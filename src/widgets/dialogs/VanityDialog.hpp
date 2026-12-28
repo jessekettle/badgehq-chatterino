@@ -1,5 +1,6 @@
 #pragma once
 
+#include "providers/badgehq/BadgeHQData.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/api/TwitchGql.hpp"
@@ -102,6 +103,7 @@ private:
     QWidget *buildSevenTVPaintTab();
     QWidget *buildTwitchBadgeTab(bool channelBadges);
     QWidget *buildSevenTVBadgeTab();
+    QWidget *buildBadgeHQTab();
     QWidget *buildMoltorinoBadgeTab();
     QWidget *buildLayoutTab();
     QWidget *buildSevenTVConnectionHeader(QWidget *parent, const QString &title,
@@ -131,6 +133,10 @@ private:
     void populateGlobalBadgeChoices();
     void populateChannelBadgeChoices();
     void populateSevenTVBadgeChoices();
+    void loadBadgeHQState();
+    void useBadgeHQState(badgehq::OwnBadges own);
+    void populateBadgeHQChoices();
+    void saveBadgeHQ();
     void populateMoltorinoBadgeChoices();
     std::vector<MoltorinoSupporterBadge> availableMoltorinoBadges() const;
     std::vector<MoltorinoSupporterBadge> moltorinoBadgeCatalog() const;
@@ -191,6 +197,7 @@ private:
     QWidget *globalBadgePage_{};
     QWidget *channelBadgePage_{};
     QWidget *sevenTVBadgePage_{};
+    QWidget *badgeHQPage_{};
     QWidget *moltorinoBadgePage_{};
     QWidget *layoutPage_{};
     QButtonGroup *colorButtons_{};
@@ -207,10 +214,13 @@ private:
     VanityChoiceGrid *globalBadgeGrid_{};
     VanityChoiceGrid *channelBadgeGrid_{};
     VanityChoiceGrid *sevenTVBadgeGrid_{};
+    VanityChoiceGrid *badgeHQGrid_{};
     VanityChoiceGrid *moltorinoBadgeGrid_{};
     QLabel *globalBadgeHint_{};
     QLabel *channelBadgeHint_{};
     QLabel *sevenTVBadgeHint_{};
+    QLabel *badgeHQHint_{};
+    QPushButton *badgeHQRetryButton_{};
     QLabel *moltorinoBadgeHint_{};
     QLabel *paintHint_{};
     QLabel *layoutHintLabel_{};
@@ -234,6 +244,10 @@ private:
     QString selectedChannelBadge_;
     QString selectedSevenTVBadge_;
     QString selectedSevenTVPaint_;
+    /// What the account owns and wears, unset until it's loaded
+    std::optional<badgehq::OwnBadges> badgeHQ_;
+    QString selectedBadgeHQBadge_;
+    QString selectedBadgeHQStaff_;
     QString previewMoltorinoBadge_;
     QString previewTwitchEventBadge_;
     QString accountUserId_;
@@ -280,6 +294,8 @@ private:
     bool globalBadgeChoicesBuilt_ = false;
     bool channelBadgeChoicesBuilt_ = false;
     bool sevenTVBadgeChoicesBuilt_ = false;
+    bool badgeHQChoicesBuilt_ = false;
+    bool badgeHQRequestInFlight_ = false;
     bool moltorinoBadgeChoicesBuilt_ = false;
     bool moltorinoAssignmentsAuthoritative_ = false;
     bool rebuildingLayoutRows_ = false;

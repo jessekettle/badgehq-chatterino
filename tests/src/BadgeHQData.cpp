@@ -197,6 +197,83 @@ TEST(BadgeHQData, ownBadges)
     EXPECT_TRUE(snapshot.badges("", "", {}).empty());
 }
 
+TEST(BadgeHQData, accountBadges)
+{
+    EXPECT_FALSE(parseOwnBadges("[]"));
+    EXPECT_FALSE(parseOwnBadges(R"json({"error": "invalid_id"})json"));
+
+    const auto own = parseOwnBadges(R"json({
+        "id": "1",
+        "badge": {"selected": "supporter", "owned": [
+            {"id": "supporter", "title": "Supporter",
+             "image": "https://www.badgehq.xyz/badges/supporter.png"},
+            {"id": "founder", "title": "Founder"},
+            {"id": "partner", "title": "Partner"}]},
+        "staff": {"selected": null, "owned": [
+            {"id": "developer", "title": "Developer"}]},
+        "animated": {"supporter": true, "founder": false}
+    })json");
+    ASSERT_TRUE(own);
+    EXPECT_EQ(own->badges.size(), 3);
+    EXPECT_EQ(own->badge, "supporter");
+    EXPECT_EQ(own->staff, "");
+    ASSERT_NE(own->find("developer"), nullptr);
+    EXPECT_EQ(own->find("developer")->title, "Developer");
+    EXPECT_EQ(own->find("nope"), nullptr);
+
+    EXPECT_EQ(wornBadges(*own, "supporter", ""),
+              QStringList{"supporter_animated"});
+    EXPECT_EQ(wornBadges(*own, "supporter", "developer"),
+              (QStringList{"developer", "supporter"}));
+    EXPECT_EQ(wornBadges(*own, "founder", ""), QStringList{"founder"});
+    EXPECT_EQ(wornBadges(*own, "partner", "developer"),
+              QStringList{"partner"});
+    EXPECT_EQ(wornBadges(*own, "", ""), QStringList{});
+
+    // someone without a staff badge
+    const auto plain = parseOwnBadges(
+        R"json({"badge": {"selected": null, "owned": []}, "staff": null})json");
+    ASSERT_TRUE(plain);
+    EXPECT_TRUE(plain->staffBadges.empty());
+    EXPECT_FALSE(nextChange(*plain, "", ""));
+}
+
+TEST(BadgeHQData, badgeChanges)
+{
+    OwnBadges own;
+    own.badge = "partner";
+
+    EXPECT_FALSE(nextChange(own, "partner", ""));
+    EXPECT_FALSE(nextChange(own, "partner", "developer"));
+
+    // leaving Partner comes before the staff badge
+    EXPECT_EQ(nextChange(own, "founder", "developer"),
+              (QJsonObject{{"badge", "founder"}}));
+    own.badge = "founder";
+    EXPECT_EQ(nextChange(own, "founder", "developer"),
+              (QJsonObject{{"staff", "developer"}}));
+    own.staff = "developer";
+    EXPECT_FALSE(nextChange(own, "founder", "developer"));
+    EXPECT_EQ(nextChange(own, "", "developer"),
+              (QJsonObject{{"badge", QJsonValue::Null}}));
+    EXPECT_EQ(nextChange(own, "founder", ""),
+              (QJsonObject{{"staff", QJsonValue::Null}}));
+}
+
+TEST(BadgeHQData, wornChange)
+{
+    const auto list = parseList(Feed::BadgeHQ, OWN_LIST);
+    ASSERT_NE(list, nullptr);
+
+    const auto changed = withWorn(list, "1", {"founder", "missing"});
+    ASSERT_EQ(changed->ids.at("1").size(), 1);
+    EXPECT_EQ(changed->ids.at("1")[0]->id, "founder");
+    EXPECT_EQ(changed->ids.at("2").size(), 1);
+    EXPECT_FALSE(withWorn(list, "1", {})->ids.contains("1"));
+    // the list itself stays as it was
+    EXPECT_EQ(list->ids.at("1").size(), 2);
+}
+
 TEST(BadgeHQData, thirdPartyBadges)
 {
     const auto snapshot = makeSnapshot({

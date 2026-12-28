@@ -9,8 +9,10 @@
 #include <pajlada/signals/signalholder.hpp>
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QHash>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 #include <array>
@@ -43,6 +45,12 @@ public:
     badgehq::Switches switches() const;
     std::shared_ptr<const Emote> emote(const badgehq::BadgePtr &badge) const;
 
+    /// One of BadgeHQ's own badges, null if it isn't in the list
+    std::shared_ptr<const Emote> ownBadge(const QString &id) const;
+
+    /// Shows a badge change right away, the list takes a while to have it
+    void setWorn(const QString &userID, const QStringList &ids);
+
     static bool isSourceOn(const QString &provider);
     static void setSourceOn(const QString &provider, bool on);
 
@@ -64,6 +72,13 @@ private:
     void queueUpdate();
 
     FeedState &state(badgehq::Feed feed);
+
+    struct Worn {
+        QStringList ids;
+        QElapsedTimer since;
+    };
+    /// Own changes that the list may not have yet, by user ID
+    QHash<QString, Worn> worn_;
 
     mutable std::shared_mutex mutex_;
     badgehq::SnapshotPtr snapshot_;
