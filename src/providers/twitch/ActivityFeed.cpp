@@ -533,6 +533,15 @@ void addPlatformEvent(Channel &source, const MessagePtr &message,
     }
 }
 
+void loadCosmetics(const QString &id, const QString &login,
+                   std::function<void()> done)
+{
+    ActivityUser user;
+    user.id = id;
+    user.login = login;
+    loadSeventvCosmetics(user, std::move(done));
+}
+
 QString eventTypeName(EventType type)
 {
     switch (type)

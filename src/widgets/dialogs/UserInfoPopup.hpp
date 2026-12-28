@@ -24,6 +24,7 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QVariantAnimation>
 
 #include <chrono>
 #include <cstdint>
@@ -95,6 +96,7 @@ public:
 
 protected:
     bool event(QEvent *event) override;
+    float desiredScale() const override;
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void themeChangedEvent() override;
@@ -149,6 +151,9 @@ private:
     /// Their BadgeHQ look: badges and painted name, and their own card style
     void applyBadgeHQProfile(const QJsonObject &profile);
     void refreshCardStyle();
+    /// Whether the card is drawn the BadgeHQ way, with or without a style
+    bool isBadgeHQCard() const;
+    void showBadgeHQLoading(bool loading);
     /// The card without the ring round it
     QRectF cardRect() const;
     qreal cardRadius() const;
@@ -430,6 +435,10 @@ private:
     ImagePtr avatarFrameImage_;
     QTimer cardTimer_;
     QElapsedTimer cardClock_;
+    /// How far their style has faded in
+    qreal cardShown_ = 1;
+    QVariantAnimation cardFade_;
+    bool badgehqLoading_ = false;
 
     QMovie *seventvAvatar_ = nullptr;
     QSize seventvAvatarSourceSize_;

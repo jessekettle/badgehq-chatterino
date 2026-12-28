@@ -6,6 +6,7 @@
 #include <QString>
 #include <QWidget>
 
+#include <array>
 #include <cstdint>
 
 class QPushButton;
@@ -16,7 +17,10 @@ namespace chatterino {
 class Label;
 class UserBadgesGrid;
 
-/// Shows every badge a Twitch user owns, grouped by provider.
+/// The sections of a profile on BadgeHQ
+enum class BadgeSection : uint8_t { Twitch, BadgeHQ, ThirdParty };
+
+/// Shows every badge a Twitch user owns, one section at a time.
 ///
 /// The collection comes from the user's public BadgeHQ profile. Nothing is
 /// requested until the view is activated or prefetch() is called (the
@@ -36,10 +40,20 @@ public:
     void refreshStyle(float scale);
     void openProfile() const;
 
+    void showSection(BadgeSection section);
+    BadgeSection section() const;
+    /// How many badges each section has
+    std::array<qsizetype, 3> counts() const;
+    /// Without its own buttons, for when the card has them
+    void setCompact(bool compact);
+    bool isLoading() const;
+
     /// How many global Twitch badges the user owns, or -1 when unknown.
     pajlada::Signals::Signal<qsizetype> globalBadgeCountChanged;
     /// Their whole BadgeHQ profile, empty while there isn't one.
     pajlada::Signals::Signal<const QJsonObject &> profileChanged;
+    /// It's being fetched, or couldn't be
+    pajlada::Signals::Signal<bool> loadingChanged;
 
     /// Lets the card behind this show through.
     void setSeeThrough(bool seeThrough);
@@ -53,7 +67,8 @@ private:
     QString login_;
     QString error_;
     uint64_t generation_{};
-    qsizetype badgeCount_{};
+    BadgeSection section_{};
+    bool compact_{};
     bool activated_{};
     bool loaded_{};
     bool loading_{};
@@ -63,6 +78,7 @@ private:
     Label *statusLabel_{};
     QPushButton *retryButton_{};
     QPushButton *profileButton_{};
+    std::array<QPushButton *, 3> sectionButtons_{};
     QScrollArea *scrollArea_{};
     UserBadgesGrid *grid_{};
     pajlada::Signals::SignalHolder signalHolder_;

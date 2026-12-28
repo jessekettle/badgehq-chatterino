@@ -5,6 +5,7 @@
 #include <QSet>
 #include <QString>
 
+class QCheckBox;
 class QVBoxLayout;
 
 namespace chatterino {
@@ -25,9 +26,12 @@ private:
     /// Adds a checkbox for every source that doesn't have one yet
     void addSources();
     void addSource(const QString &id, const QString &name);
+    void updateAllSources();
+    void setAllSources(bool on);
 
     GeneralPageView *view_{};
     QVBoxLayout *sources_{};
+    QCheckBox *allSources_{};
     QSet<QString> added_;
 };
 

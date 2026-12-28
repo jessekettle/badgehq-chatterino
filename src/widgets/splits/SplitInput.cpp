@@ -3365,6 +3365,11 @@ bool SplitInput::eventFilter(QObject *obj, QEvent *event)
     {
         if (auto *popup = this->inputCompletionPopup_.data())
         {
+            if (popup->isVisible() && this->enterSends(event))
+            {
+                this->hideCompletionPopup();
+                return false;
+            }
             if (popup->isVisible())
             {
                 // Stop shortcut from triggering by saying we will handle it ourselves
@@ -3486,6 +3491,18 @@ bool SplitInput::eventFilter(QObject *obj, QEvent *event)
         }
     }
     return BaseWidget::eventFilter(obj, event);
+}
+
+bool SplitInput::enterSends(const QEvent *event) const
+{
+    if (event->type() != QEvent::ShortcutOverride ||
+        getSettings()->badgehqEnterPicks ||
+        this->inputCompletionPopup_->wasNavigated())
+    {
+        return false;
+    }
+    const auto key = static_cast<const QKeyEvent *>(event)->key();
+    return key == Qt::Key_Return || key == Qt::Key_Enter;
 }
 
 void SplitInput::installTextEditEvents()

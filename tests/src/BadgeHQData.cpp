@@ -274,6 +274,37 @@ TEST(BadgeHQData, wornChange)
     EXPECT_EQ(list->ids.at("1").size(), 2);
 }
 
+TEST(BadgeHQData, ownOrder)
+{
+    const auto own = parseOwnBadges(
+        R"json({"badge": {"selected": null, "owned": []}, "order": ["7tv", "ffz"],
+                "hidden": ["bttv"]})json");
+    ASSERT_TRUE(own);
+    EXPECT_EQ(own->order, (QStringList{"7tv", "ffz"}));
+    EXPECT_EQ(own->hidden, QStringList{"bttv"});
+
+    const auto list = parseList(Feed::BadgeHQ, OWN_LIST);
+    ASSERT_TRUE(list);
+    const auto changed = withOrder(list, "77", own->order, own->hidden);
+    EXPECT_EQ(changed->orders.value("77"), own->order);
+    EXPECT_EQ(changed->hidden.value("77"), own->hidden);
+    EXPECT_FALSE(list->orders.contains("77"));
+    const auto normal = withOrder(changed, "77", {}, {});
+    EXPECT_FALSE(normal->orders.contains("77"));
+    EXPECT_FALSE(normal->hidden.contains("77"));
+}
+
+TEST(BadgeHQData, hiddenOnesKeepTheirPlace)
+{
+    const QStringList order{"twitch", "ffz", "bttv", "chatterino", "homies",
+                            "7tv"};
+    EXPECT_EQ(putBack(order, {"7tv", "twitch", "bttv", "chatterino"}),
+              (QStringList{"7tv", "ffz", "twitch", "bttv", "homies",
+                           "chatterino"}));
+    EXPECT_EQ(putBack(order, {}), order);
+    EXPECT_EQ(putBack(order, order), order);
+}
+
 TEST(BadgeHQData, thirdPartyBadges)
 {
     const auto snapshot = makeSnapshot({
@@ -299,7 +330,7 @@ TEST(BadgeHQData, thirdPartyBadges)
     EXPECT_EQ(snapshot.sources()[3].site, "https://wydios.de/");
 }
 
-TEST(BadgeHQData, ownOrder)
+TEST(BadgeHQData, ownSavedOrder)
 {
     const auto snapshot = makeSnapshot({
         {Feed::BadgeHQ, OWN_LIST},

@@ -248,6 +248,8 @@ private:
     Split *getTopRightSplit(Node &node);
 
     void refreshTabTitle();
+    /// 7TV paints of the channels in the title
+    std::vector<pajlada::Signals::ScopedConnection> tabPaintConnections_;
     void refreshTabLiveStatus();
 
     std::vector<DropRect> dropRects_;

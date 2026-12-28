@@ -280,7 +280,20 @@ void BadgeHQBadges::setWorn(const QString &userID, const QStringList &ids)
     auto &worn = this->worn_[userID];
     worn.ids = ids;
     worn.since.start();
+    this->applyOwn();
+}
 
+void BadgeHQBadges::setOrder(const QString &userID, const QStringList &order,
+                             const QStringList &hidden)
+{
+    auto &worn = this->worn_[userID];
+    worn.look = {order, hidden};
+    worn.since.start();
+    this->applyOwn();
+}
+
+void BadgeHQBadges::applyOwn()
+{
     const auto list =
         this->snapshot()->lists()[static_cast<size_t>(Feed::BadgeHQ)];
     if (list)
@@ -296,11 +309,19 @@ bool BadgeHQBadges::isSourceOn(const QString &provider)
 
 void BadgeHQBadges::setSourceOn(const QString &provider, bool on)
 {
+    setSourcesOn({provider}, on);
+}
+
+void BadgeHQBadges::setSourcesOn(const QStringList &providers, bool on)
+{
     auto off = offSources();
-    off.removeAll(provider);
-    if (!on)
+    for (const auto &provider : providers)
     {
-        off.append(provider);
+        off.removeAll(provider);
+        if (!on)
+        {
+            off.append(provider);
+        }
     }
     getSettings()->badgehqOffSources = off.join(QLatin1Char(','));
 }
@@ -473,7 +494,15 @@ void BadgeHQBadges::apply(Feed feed, const QString &version,
     {
         for (auto it = this->worn_.cbegin(); it != this->worn_.cend(); ++it)
         {
-            current = badgehq::withWorn(current, it.key(), it->ids);
+            if (it->ids)
+            {
+                current = badgehq::withWorn(current, it.key(), *it->ids);
+            }
+            if (it->look)
+            {
+                current = badgehq::withOrder(current, it.key(), it->look->first,
+                                             it->look->second);
+            }
         }
     }
     auto snapshot =

@@ -11,7 +11,10 @@
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/IncognitoBrowser.hpp"
+#include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/badgehq/BadgeHQData.hpp"
 #include "widgets/BaseWidget.hpp"
+#include "widgets/dialogs/BadgeHQLookView.hpp"
 #include "widgets/Label.hpp"
 #include "widgets/TooltipWidget.hpp"
 
@@ -19,6 +22,7 @@
 #include <QColor>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QElapsedTimer>
 #include <QFontMetrics>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -26,16 +30,22 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QMap>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QSet>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <iterator>
+#include <array>
+#include <cmath>
+#include <numbers>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -119,10 +129,15 @@ public:
         ImagePtr image;
         QString tooltip;
         QColor background;
+        bool worn = false;
+        /// When the picture arrived, if it wasn't there from the start
+        qint64 arrived = -1;
+        bool waited = false;
     };
 
     struct Section {
         QString title;
+        QString emptyText;
         std::vector<Badge> badges;
     };
 
@@ -130,6 +145,11 @@ public:
         : BaseWidget(parent)
     {
         this->setMouseTracking(true);
+        this->clock_.start();
+        this->timer_.setInterval(33);
+        QObject::connect(&this->timer_, &QTimer::timeout, this, [this] {
+            this->update();
+        });
     }
 
     void setSections(std::vector<Section> sections)
@@ -137,25 +157,50 @@ public:
         this->hideTooltip();
         this->sections_ = std::move(sections);
         this->relayout();
-        this->update();
     }
 
-    void setStyle(float scale, const QFont &font, const QColor &headerColor)
+    void setLoading(bool loading)
+    {
+        this->loading_ = loading;
+        this->relayout();
+    }
+
+    void showSection(size_t section)
+    {
+        this->hideTooltip();
+        this->shown_ = section;
+        this->relayout();
+    }
+
+    void setStyle(float scale, const QFont &font, const QColor &textColor,
+                  bool seeThrough)
     {
         this->gridScale_ = scale;
-        this->headerColor_ = headerColor;
+        this->textColor_ = textColor;
+        this->seeThrough_ = seeThrough;
+        this->tiles_ = {};
         this->setFont(font);
         this->relayout();
-        this->update();
+    }
+
+    std::array<qsizetype, 3> counts() const
+    {
+        std::array<qsizetype, 3> counts{};
+        for (size_t i = 0; i < std::min(counts.size(), this->sections_.size());
+             i++)
+        {
+            counts[i] = static_cast<qsizetype>(this->sections_[i].badges.size());
+        }
+        return counts;
     }
 
     bool hasAnimatedBadges() const
     {
-        return std::ranges::any_of(this->sections_, [](const Section &section) {
-            return std::ranges::any_of(section.badges, [](const Badge &badge) {
-                return badge.image->animated();
-            });
-        });
+        const auto *section = this->current();
+        return section != nullptr &&
+               std::ranges::any_of(section->badges, [](const Badge &badge) {
+                   return badge.image->animated();
+               });
     }
 
 protected:
@@ -163,6 +208,10 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override
     {
         const auto *badge = this->badgeAt(event->pos());
+        if (badge != this->hoveredBadge_)
+        {
+            this->update();
+        }
         if (badge == nullptr || badge->tooltip.isEmpty())
         {
             this->hideTooltip();
@@ -193,6 +242,7 @@ protected:
     void leaveEvent(QEvent *event) override
     {
         this->hideTooltip();
+        this->update();
         BaseWidget::leaveEvent(event);
     }
 
@@ -214,125 +264,229 @@ protected:
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
 
-        const auto viewport =
+        const auto view =
             this->parentWidget()->rect().translated(-this->pos());
-        const auto headerHeight = this->headerHeight();
-        const auto radius = std::max(1.0, 3.0 * this->gridScale_);
-        this->forEachItem(
-            this->width(),
-            [&](const Section &section, int y) {
-                painter.setPen(this->headerColor_);
-                painter.drawText(
-                    QRect(this->margin(), y,
-                          std::max(0, this->width() - (2 * this->margin())),
-                          headerHeight),
-                    Qt::AlignLeft | Qt::AlignVCenter,
-                    QStringLiteral("%1 (%2)").arg(
-                        section.title,
-                        QLocale().toString(
-                            static_cast<qlonglong>(section.badges.size()))));
-            },
-            [&](const Badge &badge, const QRect &rect) {
-                if (!rect.intersects(viewport))
-                {
-                    return true;
-                }
-                if (badge.background.isValid())
-                {
-                    painter.setPen(Qt::NoPen);
-                    painter.setBrush(badge.background);
-                    painter.drawRoundedRect(rect, radius, radius);
-                }
-                if (const auto pixmap = badge.image->pixmapOrLoad())
-                {
-                    painter.drawPixmap(rect, *pixmap, pixmap->rect());
-                }
-                return true;
-            });
-    }
+        const bool fades = getSettings()->badgehqFadeUsercards;
 
-private:
-    static constexpr int LOGICAL_BADGE_SIZE = 24;
-    static constexpr int LOGICAL_BADGE_SPACING = 6;
-    static constexpr int LOGICAL_HEADER_HEIGHT = 24;
-    static constexpr int LOGICAL_MARGIN = 8;
-    static constexpr int TOOLTIP_IMAGE_SIZE = 72;
-    static constexpr int LOGICAL_TOOLTIP_WIDTH = 260;
-
-    int badgeSize() const
-    {
-        return std::max(1, qRound(LOGICAL_BADGE_SIZE * this->gridScale_));
-    }
-
-    int badgeSpacing() const
-    {
-        return std::max(1, qRound(LOGICAL_BADGE_SPACING * this->gridScale_));
-    }
-
-    int headerHeight() const
-    {
-        return std::max(QFontMetrics(this->font()).height(),
-                        qRound(LOGICAL_HEADER_HEIGHT * this->gridScale_));
-    }
-
-    int margin() const
-    {
-        return std::max(1, qRound(LOGICAL_MARGIN * this->gridScale_));
-    }
-
-    /// Walks every section header and badge in layout order for the given
-    /// width and returns the total height. `onBadge` returns false to stop.
-    template <typename OnHeader, typename OnBadge>
-    int forEachItem(int width, OnHeader &&onHeader, OnBadge &&onBadge) const
-    {
-        const auto size = this->badgeSize();
-        const auto spacing = this->badgeSpacing();
-        const auto margin = this->margin();
-        const auto right = std::max(margin + size, width - margin);
-
-        auto y = margin / 2;
-        for (const auto &section : this->sections_)
+        if (this->loading_)
         {
-            if (section.badges.empty())
+            const auto secs = static_cast<double>(this->clock_.elapsed()) / 1000;
+            const auto way =
+                fades ? 0.5 - (0.5 * std::cos(secs * 2 * std::numbers::pi /
+                                              1.6))
+                      : 0.5;
+            painter.setOpacity(0.55 + (0.45 * way));
+            const auto bar = this->px(14);
+            auto colour = this->textColor_;
+            colour.setAlphaF(0.12F);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(colour);
+            painter.drawRoundedRect(this->px(LOGICAL_MARGIN),
+                                    (this->titleHeight() - bar) / 2,
+                                    this->px(130), bar, this->px(4),
+                                    this->px(4));
+            for (int i = 0; i < PLACEHOLDERS; i++)
+            {
+                const auto rect = this->tileRect(i, this->titleHeight());
+                if (rect.intersects(view))
+                {
+                    painter.drawPixmap(rect.topLeft(), this->tile(TILE));
+                }
+            }
+            return;
+        }
+        const auto *section = this->current();
+        if (section == nullptr)
+        {
+            return;
+        }
+
+        const auto margin = this->px(LOGICAL_MARGIN);
+        const auto count = QLocale().toString(
+            static_cast<qlonglong>(section->badges.size()));
+        auto titleFont = this->font();
+        titleFont.setPixelSize(this->px(16));
+        titleFont.setBold(true);
+        const QRect title(margin, 0, this->width() - (2 * margin),
+                          this->titleHeight());
+        painter.setFont(titleFont);
+        painter.setPen(this->textColor_);
+        painter.drawText(title, Qt::AlignLeft | Qt::AlignVCenter,
+                         section->title);
+        auto soft = this->textColor_;
+        soft.setAlphaF(0.72F);
+        auto countFont = this->font();
+        countFont.setPixelSize(this->px(14));
+        painter.setFont(countFont);
+        painter.setPen(soft);
+        painter.drawText(
+            title.adjusted(QFontMetrics(titleFont)
+                                   .horizontalAdvance(section->title) +
+                               this->px(8),
+                           0, 0, 0),
+            Qt::AlignLeft | Qt::AlignVCenter, count);
+
+        if (section->badges.empty())
+        {
+            painter.drawText(QRect(margin, this->titleHeight(),
+                                   this->width() - (2 * margin), this->px(32)),
+                             Qt::AlignLeft | Qt::AlignVCenter,
+                             section->emptyText);
+            return;
+        }
+
+        const auto now = this->clock_.elapsed();
+        const auto inset = (this->px(TILE_SIZE) - this->px(BADGE_SIZE)) / 2;
+        bool moving = false;
+        for (size_t i = 0; i < section->badges.size(); i++)
+        {
+            const auto rect =
+                this->tileRect(static_cast<int>(i), this->titleHeight());
+            if (!rect.intersects(view))
             {
                 continue;
             }
-            onHeader(section, y);
-            y += this->headerHeight();
-
-            auto x = margin;
-            for (const auto &badge : section.badges)
+            const auto &badge = section->badges[i];
+            painter.drawPixmap(rect.topLeft(),
+                               this->tile(badge.worn ? WORN
+                                          : &badge == this->hoveredBadge_
+                                              ? HOVERED
+                                              : TILE));
+            const auto pixmap = badge.image->pixmapOrLoad();
+            auto &state = const_cast<Badge &>(badge);
+            if (!pixmap)
             {
-                if (x > margin && x + size > right)
-                {
-                    x = margin;
-                    y += size + spacing;
-                }
-                if (!onBadge(badge, QRect(x, y, size, size)))
-                {
-                    return y;
-                }
-                x += size + spacing;
+                state.waited = true;
+                continue;
             }
-            y += size + spacing;
+            if (state.arrived < 0)
+            {
+                state.arrived = state.waited && fades ? now : now - FADE_MS;
+            }
+            const auto shown =
+                std::min(1.0, static_cast<double>(now - state.arrived) /
+                                  FADE_MS);
+            moving |= shown < 1;
+            painter.setOpacity(shown);
+            const auto place = rect.adjusted(inset, inset, -inset, -inset);
+            if (badge.background.isValid())
+            {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(badge.background);
+                painter.drawRoundedRect(place, this->px(3), this->px(3));
+            }
+            QRectF target(QPointF{}, QSizeF(pixmap->size())
+                                         .scaled(place.size(),
+                                                 Qt::KeepAspectRatio));
+            target.moveCenter(QRectF(place).center());
+            painter.drawPixmap(target, *pixmap, pixmap->rect());
+            painter.setOpacity(1);
         }
-        return y + (margin / 2);
+        this->setMoving(moving);
+    }
+
+private:
+    static constexpr int TILE_SIZE = 40;
+    static constexpr int BADGE_SIZE = 26;
+    static constexpr int TILE_GAP = 6;
+    static constexpr int LOGICAL_TITLE_HEIGHT = 36;
+    static constexpr int LOGICAL_MARGIN = 10;
+    static constexpr int TOOLTIP_IMAGE_SIZE = 72;
+    static constexpr int LOGICAL_TOOLTIP_WIDTH = 260;
+    static constexpr int PLACEHOLDERS = 45;
+    static constexpr int FADE_MS = 200;
+
+    enum TileKind : uint8_t { TILE, HOVERED, WORN };
+
+    int px(int size) const
+    {
+        return std::max(1, qRound(size * this->gridScale_));
+    }
+
+    int titleHeight() const
+    {
+        return this->px(LOGICAL_TITLE_HEIGHT);
+    }
+
+    int columns() const
+    {
+        const auto step = this->px(TILE_SIZE) + this->px(TILE_GAP);
+        return std::max(1, (this->width() - (2 * this->px(LOGICAL_MARGIN)) +
+                            this->px(TILE_GAP)) /
+                               step);
+    }
+
+    QRect tileRect(int index, int top) const
+    {
+        const auto columns = this->columns();
+        const auto size = this->px(TILE_SIZE);
+        const auto margin = this->px(LOGICAL_MARGIN);
+        // spare width is shared between the columns, like on the site
+        const auto step =
+            columns > 1 ? static_cast<double>(this->width() - (2 * margin) -
+                                              size) /
+                              (columns - 1)
+                        : 0.0;
+        return {margin + qRound(step * (index % columns)),
+                top + ((index / columns) * (size + this->px(TILE_GAP))), size,
+                size};
+    }
+
+    const QPixmap &tile(TileKind kind)
+    {
+        auto &tile = this->tiles_[kind];
+        if (tile.isNull())
+        {
+            const bool light = getTheme()->isLightTheme();
+            const auto dpr = this->devicePixelRatioF();
+            const auto size = this->px(TILE_SIZE);
+            tile = QPixmap(QSize(size, size) * dpr);
+            tile.setDevicePixelRatio(dpr);
+            tile.fill(Qt::transparent);
+            QPainter painter(&tile);
+            painter.setRenderHint(QPainter::Antialiasing);
+            auto fill = light ? QColor(0, 0, 0, 13)
+                        : this->seeThrough_ ? QColor(10, 9, 14, 128)
+                                            : QColor(255, 255, 255, 13);
+            auto line = light ? QColor(0, 0, 0, 31) : QColor(255, 255, 255, 26);
+            if (kind != TILE)
+            {
+                fill = QColor(169, 112, 255, kind == WORN ? 64 : 36);
+                line = QColor(169, 112, 255, kind == WORN ? 255 : 128);
+            }
+            painter.setPen(QPen(line, 1));
+            painter.setBrush(fill);
+            const auto radius = this->px(9);
+            painter.drawRoundedRect(
+                QRectF(0, 0, size, size).adjusted(0.5, 0.5, -0.5, -0.5), radius,
+                radius);
+        }
+        return tile;
+    }
+
+    const Section *current() const
+    {
+        return this->shown_ < this->sections_.size()
+                   ? &this->sections_[this->shown_]
+                   : nullptr;
     }
 
     const Badge *badgeAt(const QPoint &position) const
     {
-        const Badge *found = nullptr;
-        this->forEachItem(
-            this->width(), [](const Section &, int) {},
-            [&](const Badge &badge, const QRect &rect) {
-                if (rect.contains(position))
-                {
-                    found = &badge;
-                    return false;
-                }
-                return true;
-            });
-        return found;
+        const auto *section = this->current();
+        if (section == nullptr || this->loading_)
+        {
+            return nullptr;
+        }
+        for (size_t i = 0; i < section->badges.size(); i++)
+        {
+            if (this->tileRect(static_cast<int>(i), this->titleHeight())
+                    .contains(position))
+            {
+                return &section->badges[i];
+            }
+        }
+        return nullptr;
     }
 
     void hideTooltip()
@@ -344,21 +498,53 @@ private:
         }
     }
 
+    void setMoving(bool moving)
+    {
+        if (moving && !this->timer_.isActive())
+        {
+            this->timer_.start();
+        }
+        else if (!moving && this->timer_.isActive())
+        {
+            this->timer_.stop();
+        }
+    }
+
     void relayout()
     {
-        const auto height = this->forEachItem(
-            this->width(), [](const Section &, int) {},
-            [](const Badge &, const QRect &) {
-                return true;
-            });
+        auto height = 1;
+        const auto *section = this->current();
+        if (this->loading_)
+        {
+            // cut off at the bottom, it shouldn't scroll
+            height = 1;
+        }
+        else if (section != nullptr)
+        {
+            height = section->badges.empty()
+                         ? this->titleHeight() + this->px(32)
+                         : this->tileRect(
+                                   static_cast<int>(section->badges.size()) - 1,
+                                   this->titleHeight())
+                                   .bottom() +
+                               1 + this->px(LOGICAL_MARGIN);
+        }
         if (this->minimumHeight() != height)
         {
             this->setMinimumHeight(height);
         }
+        this->setMoving(this->loading_ && getSettings()->badgehqFadeUsercards);
+        this->update();
     }
 
     std::vector<Section> sections_;
-    QColor headerColor_;
+    size_t shown_ = 0;
+    bool loading_ = false;
+    bool seeThrough_ = false;
+    QColor textColor_;
+    std::array<QPixmap, 3> tiles_;
+    QTimer timer_;
+    QElapsedTimer clock_;
     TooltipWidget *tooltipWidget_ = nullptr;
     const Badge *hoveredBadge_ = nullptr;
     float gridScale_ = 1.0F;
@@ -377,11 +563,10 @@ QString badgeTooltip(const QString &title, const QString &description)
     return tooltip;
 }
 
-UserBadgesGrid::Section parseSection(const QString &title,
-                                     const QJsonValue &value,
-                                     const QString &titlePrefix = {})
+/// Adds the badges of one source. `provider` goes under their name.
+void addBadges(UserBadgesGrid::Section &section, const QJsonValue &value,
+               const QSet<QString> &worn, const QString &provider = {})
 {
-    UserBadgesGrid::Section section{.title = title, .badges = {}};
     for (const auto &entry : value.toArray())
     {
         if (std::cmp_greater_equal(section.badges.size(),
@@ -390,22 +575,19 @@ UserBadgesGrid::Section parseSection(const QString &title,
             break;
         }
         const auto object = entry.toObject();
-        const auto url = imageUrl(object.value("image").toString());
+        auto url = imageUrl(object.value("image").toString());
         auto name = object.value("title").toString();
         if (name.isEmpty())
         {
             name = object.value("name").toString();
         }
-        auto badgeUrl = url;
-        if (object.value("founder").toBool())
+        if (object.value("id").toString() == u"founder")
         {
-            name = QStringLiteral("Founder");
-            // The profile lists the Founder badge's still artwork (the site
-            // animates it itself); show the animated badge instead.
-            badgeUrl = imageUrl(QStringLiteral("/badges/founder.webp"));
+            // The site animates this one itself
+            url = imageUrl(QStringLiteral("/badges/founder.webp"));
         }
         name = name.left(256);
-        if (badgeUrl.isEmpty() || name.isEmpty())
+        if (url.isEmpty() || name.isEmpty())
         {
             continue;
         }
@@ -418,15 +600,24 @@ UserBadgesGrid::Section parseSection(const QString &title,
             background = QColor(color);
         }
 
+        const auto description =
+            object.value("description").toString().left(512);
         section.badges.push_back({
-            .image = Image::fromUrl(Url{badgeUrl}),
+            .image = Image::fromUrl(Url{url}),
             .tooltip =
-                badgeTooltip(titlePrefix + name,
-                             object.value("description").toString().left(512)),
+                badgeTooltip(name, provider.isEmpty() ? description : provider),
             .background = background,
+            .worn = worn.contains(url) ||
+                    (provider.isEmpty() && object.value("active").toBool()),
         });
     }
-    return section;
+}
+
+/// Twitch's pictures come in a few sizes, the last part says which
+QString withoutSize(const QString &url)
+{
+    return url.contains(u"jtvnw.net/badges/") ? url.left(url.lastIndexOf(u'/'))
+                                              : url;
 }
 
 }  // namespace
@@ -458,6 +649,22 @@ UserBadgesView::UserBadgesView(QWidget *parent)
     this->profileButton_->setToolTip("Open this user's BadgeHQ profile");
     statusRow->addWidget(this->profileButton_);
     layout->addLayout(statusRow);
+
+    auto *sectionRow = new QHBoxLayout;
+    sectionRow->setContentsMargins(9, 0, 9, 0);
+    sectionRow->setSpacing(8);
+    for (size_t i = 0; i < this->sectionButtons_.size(); i++)
+    {
+        auto *button = new QPushButton(this);
+        button->setAutoDefault(false);
+        button->setCheckable(true);
+        QObject::connect(button, &QPushButton::clicked, this, [this, i] {
+            this->showSection(static_cast<BadgeSection>(i));
+        });
+        this->sectionButtons_[i] = button;
+        sectionRow->addWidget(button);
+    }
+    layout->addLayout(sectionRow);
 
     this->scrollArea_ = new QScrollArea(this);
     this->scrollArea_->setFrameShape(QFrame::NoFrame);
@@ -569,17 +776,18 @@ void UserBadgesView::refreshStyle(float scale)
     // a scroll area turns this on for its widget
     this->grid_->setAutoFillBackground(!this->seeThrough_);
 
-    this->grid_->setStyle(scale, font,
-                          theme->messages.textColors.regular.darker(145));
+    this->grid_->setStyle(scale, font, theme->messages.textColors.regular,
+                          this->seeThrough_);
 }
 
 void UserBadgesView::reset()
 {
     this->generation_++;
     this->error_.clear();
-    this->badgeCount_ = 0;
     this->loaded_ = false;
     this->loading_ = false;
+    this->section_ = {};
+    this->grid_->showSection(0);
     this->grid_->setSections({});
     this->updateStatus();
     this->globalBadgeCountChanged.invoke(-1);
@@ -606,6 +814,7 @@ void UserBadgesView::load()
     this->error_.clear();
     this->loading_ = true;
     this->updateStatus();
+    this->loadingChanged.invoke(true);
 
     const auto generation = ++this->generation_;
     const auto login = this->login_;
@@ -643,6 +852,7 @@ void UserBadgesView::load()
                                : QStringLiteral("Couldn't load badges from "
                                                 "BadgeHQ");
             this->updateStatus();
+            this->loadingChanged.invoke(false);
         })
         .execute();
 }
@@ -655,41 +865,66 @@ void UserBadgesView::applyProfile(const QByteArray &payload)
         profileCache().remove(this->login_);
         this->error_ = QStringLiteral("BadgeHQ sent an unexpected response");
         this->updateStatus();
+        this->loadingChanged.invoke(false);
         return;
     }
     const auto root = document.object();
 
-    // Same grouping and order as a profile on BadgeHQ.
-    auto other = parseSection("Other Badges", root.value("ffzBadges"));
-    const auto appendOther = [&other](UserBadgesGrid::Section section) {
-        std::ranges::move(section.badges, std::back_inserter(other.badges));
+    QSet<QString> worn;
+    for (const auto &badge : BadgeHQLookView::wornBadges(root))
+    {
+        worn.insert(badge.image->url().string);
+    }
+    QSet<QString> wornTwitch;
+    for (const auto &badge : root.value("displayTwitchBadges").toArray())
+    {
+        wornTwitch.insert(withoutSize(badge.toObject().value("image").toString()));
+    }
+
+    // Same sections and order as a profile on BadgeHQ.
+    std::vector<UserBadgesGrid::Section> sections(3);
+    sections[0].title = "Twitch badges";
+    sections[0].emptyText = "No global Twitch badges.";
+    auto twitch = root.value("twitchBadges").toArray();
+    addBadges(sections[0], twitch, {});
+    for (size_t i = 0; i < sections[0].badges.size(); i++)
+    {
+        auto &badge = sections[0].badges[i];
+        badge.worn =
+            wornTwitch.contains(withoutSize(badge.image->url().string));
+    }
+
+    sections[1].title = "BadgeHQ badges";
+    sections[1].emptyText = "No BadgeHQ badges.";
+    addBadges(sections[1], root.value("badgehqOwned"), worn);
+
+    auto &third = sections[2];
+    third.title = "3rd party badges";
+    third.emptyText = "No 3rd party badges.";
+    addBadges(third, root.value("seventv").toObject().value("badges"), worn,
+              "7TV");
+    QMap<QString, QString> names;
+    QStringList order{
+        "ffz",      "ffzap",     "bttv",   "chatterino", "chatty",
+        "dankchat", "chatsen",   "homies", "moltorino",  "bluzyrino",
+        "bchat",    "limerino",  "solrino", "streamnook", "jiltv",
+        "chatlee",  "wydios",
     };
-    appendOther(parseSection({}, root.value("bttvBadges")));
-    // A developer wears the Developer badge next to their supporter badge.
-    if (const auto developer = root.value("developerBadge");
-        developer.isObject())
+    for (const auto &source : getApp()->getBadgeHQBadges()->snapshot()->sources())
     {
-        appendOther(parseSection({}, QJsonArray{developer},
-                                 QStringLiteral("BadgeHQ ")));
+        names[source.id] = source.name;
+        if (!order.contains(source.id) && source.id != u"jilchat")
+        {
+            order.append(source.id);
+        }
     }
-    appendOther(parseSection({}, root.value("badgehqBadges"),
-                             QStringLiteral("BadgeHQ ")));
-    appendOther(parseSection({}, root.value("chatterinoBadges")));
-    appendOther(parseSection({}, root.value("homiesBadges")));
-    appendOther(parseSection({}, root.value("moltorinoBadges")));
-
-    std::vector<UserBadgesGrid::Section> sections;
-    sections.push_back(
-        parseSection("Global Badges", root.value("twitchBadges")));
-    sections.push_back(parseSection(
-        "7TV Badges", root.value("seventv").toObject().value("badges")));
-    sections.push_back(std::move(other));
-
-    this->badgeCount_ = 0;
-    for (const auto &section : sections)
+    order.append("jilchat");
+    for (const auto &id : order)
     {
-        this->badgeCount_ += static_cast<qsizetype>(section.badges.size());
+        addBadges(third, root.value(id + "Badges"), worn,
+                  names.value(id, id));
     }
+
     this->error_.clear();
     this->loaded_ = true;
     this->grid_->setSections(std::move(sections));
@@ -699,36 +934,57 @@ void UserBadgesView::applyProfile(const QByteArray &payload)
     this->profileChanged.invoke(root);
 }
 
+void UserBadgesView::showSection(BadgeSection section)
+{
+    this->section_ = section;
+    this->grid_->showSection(static_cast<size_t>(section));
+    this->scrollArea_->verticalScrollBar()->setValue(0);
+    this->updateStatus();
+}
+
+BadgeSection UserBadgesView::section() const
+{
+    return this->section_;
+}
+
+std::array<qsizetype, 3> UserBadgesView::counts() const
+{
+    return this->grid_->counts();
+}
+
+void UserBadgesView::setCompact(bool compact)
+{
+    this->compact_ = compact;
+    this->updateStatus();
+}
+
+bool UserBadgesView::isLoading() const
+{
+    return this->loading_;
+}
+
 void UserBadgesView::updateStatus()
 {
     const bool hasLogin = validLogin(this->login_);
-    this->profileButton_->setEnabled(hasLogin);
-    this->retryButton_->setVisible(!this->error_.isEmpty() && hasLogin);
+    const bool failed = !this->error_.isEmpty();
+    this->grid_->setLoading(hasLogin && !failed && !this->loaded_);
 
-    if (!hasLogin)
+    this->profileButton_->setVisible(hasLogin && !this->compact_);
+    this->retryButton_->setVisible(failed && hasLogin);
+    this->statusLabel_->setText(
+        hasLogin ? this->error_
+                 : QStringLiteral("Badges are unavailable for this user"));
+    this->statusLabel_->setVisible(failed || !hasLogin || !this->compact_);
+
+    static const std::array<QString, 3> names{"Twitch", "BadgeHQ", "3rd party"};
+    const auto counts = this->counts();
+    for (size_t i = 0; i < this->sectionButtons_.size(); i++)
     {
-        this->statusLabel_->setText("Badges are unavailable for this user");
-    }
-    else if (!this->error_.isEmpty())
-    {
-        this->statusLabel_->setText(this->error_);
-    }
-    else if (this->loading_ || !this->loaded_)
-    {
-        this->statusLabel_->setText("Loading badges from BadgeHQ...");
-    }
-    else if (this->badgeCount_ == 0)
-    {
-        this->statusLabel_->setText("No badges found");
-    }
-    else
-    {
-        this->statusLabel_->setText(
-            QStringLiteral("%1 %2 via BadgeHQ")
-                .arg(QLocale().toString(
-                         static_cast<qlonglong>(this->badgeCount_)),
-                     this->badgeCount_ == 1 ? QStringLiteral("badge")
-                                            : QStringLiteral("badges")));
+        auto *button = this->sectionButtons_[i];
+        button->setVisible(this->loaded_ && !this->compact_);
+        button->setChecked(static_cast<size_t>(this->section_) == i);
+        button->setText(names[i] + ' ' +
+                        QLocale().toString(static_cast<qlonglong>(counts[i])));
     }
 }
 

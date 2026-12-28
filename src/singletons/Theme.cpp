@@ -305,6 +305,11 @@ const std::vector<ThemeDescriptor> Theme::builtInThemes{
         .name = "BadgeHQ",
     },
     {
+        .key = "BadgeHQ Light",
+        .path = "builtin:badgehq-light",
+        .name = "BadgeHQ Light",
+    },
+    {
         .key = "White",
         .path = ":/themes/White.json",
         .name = "White",

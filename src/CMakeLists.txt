@@ -1037,6 +1037,10 @@ set(SOURCE_FILES
         widgets/dialogs/UserInfoPopup.hpp
         widgets/dialogs/BadgeHQLookView.cpp
         widgets/dialogs/BadgeHQLookView.hpp
+        widgets/dialogs/BadgeHQNews.cpp
+        widgets/dialogs/BadgeHQNews.hpp
+        widgets/dialogs/BadgeHQOrderView.cpp
+        widgets/dialogs/BadgeHQOrderView.hpp
         widgets/dialogs/UserBadgesView.cpp
         widgets/dialogs/UserBadgesView.hpp
         widgets/dialogs/UserLogsView.cpp

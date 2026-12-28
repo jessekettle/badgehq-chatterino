@@ -1,5 +1,6 @@
 #pragma once
 
+#include "widgets/dialogs/BadgeHQOrderView.hpp"
 #include "providers/badgehq/BadgeHQData.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
@@ -7,6 +8,7 @@
 #include "widgets/DraggablePopup.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
+#include <QJsonObject>
 #include <QColor>
 #include <QDateTime>
 #include <QPointer>
@@ -21,7 +23,6 @@ class QButtonGroup;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QPushButton;
 class QResizeEvent;
 class QTabWidget;
@@ -90,14 +91,6 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
-    struct ActiveBadgeRow {
-        QString key;
-        QString slot;
-        QString name;
-
-        bool operator==(const ActiveBadgeRow &) const = default;
-    };
-
     void buildUi();
     QWidget *buildColorTab();
     QWidget *buildSevenTVPaintTab();
@@ -124,7 +117,6 @@ private:
                                     const QString &details = {});
     void loadLayoutState();
     void retryLayoutSync();
-    void resetLayoutToDefault();
     void loadSevenTVState(bool connecting = false, bool forceRefresh = false);
     void connectSevenTV();
     void disconnectSevenTV();
@@ -143,9 +135,14 @@ private:
     void refreshMoltorinoBadgeAvailability();
     void syncEffectiveMoltorinoSelection();
     void useLoadedLayout(const MoltorinoVanityLayout &layout);
-    void syncWorkingLayoutFromRows();
+    /// What the Order tab has, or what's saved before it was opened
+    BadgeHQOrderView::Look shownLook() const;
+    /// Keeps the order Moltorino has the same
+    void applyOrderToLayout();
+    void loadOrder();
+    void showOrder();
+    void saveOrder();
     void updateLayoutDirtyState();
-    void rebuildLayoutRows();
     void refreshPreview();
     void refreshHeaderIdentity();
     void refreshConnectionText();
@@ -173,7 +170,6 @@ private:
     const TwitchEventBadge *findTwitchEventBadge(const QString &key) const;
     const SevenTVVanityCosmetic *findSevenTVBadge(const QString &id) const;
     MoltorinoVanityLayout editedLayout() const;
-    QString layoutDisplayName(const QString &key) const;
     QString sevenTVTokenExpiryText() const;
 
     std::shared_ptr<TwitchChannel> channel_;
@@ -224,9 +220,11 @@ private:
     QLabel *moltorinoBadgeHint_{};
     QLabel *paintHint_{};
     QLabel *layoutHintLabel_{};
-    QPushButton *layoutResetButton_{};
     QPushButton *layoutRetryButton_{};
-    QListWidget *layoutList_{};
+    BadgeHQOrderView *orderView_{};
+    /// What the account owns and wears on BadgeHQ
+    QJsonObject orderProfile_;
+    bool orderRequestInFlight_ = false;
     QPushButton *saveButton_{};
     QTimer *visualRefreshTimer_{};
     bool responsiveLayoutRefreshPending_ = false;
@@ -267,7 +265,6 @@ private:
     std::optional<TwitchGqlAuth> activeTwitchAuth_;
     MoltorinoVanityLayout originalLayout_;
     MoltorinoVanityLayout workingLayout_;
-    QVector<ActiveBadgeRow> activeBadgeRows_;
 
     bool twitchLoaded_ = false;
     bool twitchLoadFinished_ = false;
@@ -298,7 +295,6 @@ private:
     bool badgeHQRequestInFlight_ = false;
     bool moltorinoBadgeChoicesBuilt_ = false;
     bool moltorinoAssignmentsAuthoritative_ = false;
-    bool rebuildingLayoutRows_ = false;
     int twitchAuthCandidateIndex_ = 0;
     int visualSettleTicks_ = 0;
 

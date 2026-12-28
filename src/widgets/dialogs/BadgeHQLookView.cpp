@@ -9,6 +9,7 @@
 #include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
+#include "widgets/dialogs/UserBadgesView.hpp"
 #include "widgets/TooltipWidget.hpp"
 
 #include <QFontMetricsF>
@@ -20,6 +21,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -33,6 +35,8 @@ constexpr int LEADERBOARD_SIZE = 500;
 constexpr size_t MAX_BADGES = 64;
 constexpr int TOOLTIP_IMAGE_SIZE = 72;
 constexpr int NO_PLACE = 50;
+constexpr int FADE_MS = 380;
+constexpr std::array SECTION_NAMES{"Twitch", "BadgeHQ", "3rd party"};
 const QColor LIGHT_TEXT{0xef, 0xed, 0xf5};
 const QColor SOFT_TEXT{0xb8, 0xb4, 0xc6};
 
@@ -234,6 +238,15 @@ private:
     std::vector<PaintDropShadow> shadows_;
 };
 
+void drawBox(QPainter &painter, const QRect &rect, double radius,
+             const QColor &fill, const QColor &line)
+{
+    painter.setPen(QPen(line, 1));
+    painter.setBrush(fill);
+    painter.drawRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5),
+                            radius, radius);
+}
+
 void drawPicture(QPainter &painter, const QPixmap &pixmap, const QRectF &rect,
                  qreal radius)
 {
@@ -262,6 +275,23 @@ BadgeHQLookView::BadgeHQLookView(QWidget *parent)
 {
     this->setMouseTracking(true);
     this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+    this->fade_.setStartValue(0.0);
+    this->fade_.setEndValue(1.0);
+    this->fade_.setDuration(FADE_MS);
+    this->fade_.setEasingCurve(QEasingCurve::OutCubic);
+    QObject::connect(&this->fade_, &QVariantAnimation::valueChanged, this,
+                     [this](const QVariant &value) {
+                         this->shown_ = value.toReal();
+                         this->relayout();
+                     });
+    this->pulse_.setInterval(33);
+    QObject::connect(&this->pulse_, &QTimer::timeout, this, [this] {
+        if (this->isVisible() && getSettings()->badgehqFadeUsercards)
+        {
+            this->update();
+        }
+    });
 }
 
 int BadgeHQLookView::px(double size) const
@@ -278,10 +308,10 @@ QFont BadgeHQLookView::font(double size, bool bold) const
     return font;
 }
 
-void BadgeHQLookView::setProfile(const QJsonObject &profile)
+std::vector<BadgeHQLookView::Badge> BadgeHQLookView::wornBadges(
+    const QJsonObject &profile, bool all)
 {
-    this->hideTooltip();
-    this->badges_.clear();
+    std::vector<Badge> badges;
 
     const auto snapshot = getApp()->getBadgeHQBadges()->snapshot();
 
@@ -308,6 +338,10 @@ void BadgeHQLookView::setProfile(const QJsonObject &profile)
     {
         off.insert(u"homies"_s);
     }
+    if (all)
+    {
+        off.clear();
+    }
 
     const auto add = [&](const QJsonObject &badge, const QString &source) {
         auto image = badge["image"_L1].toString();
@@ -323,11 +357,11 @@ void BadgeHQLookView::setProfile(const QJsonObject &profile)
         }
         const auto url = imageUrl(image);
         if (url.isEmpty() || off.contains(source) ||
-            this->badges_.size() >= MAX_BADGES)
+            badges.size() >= MAX_BADGES)
         {
             return;
         }
-        this->badges_.push_back({
+        badges.push_back({
             .image = Image::fromUrl(Url{url}),
             .title = title.left(256),
             .source = source,
@@ -416,11 +450,38 @@ void BadgeHQLookView::setProfile(const QJsonObject &profile)
         const auto order =
             badgehq::cleanOrder(wanted, snapshot->defaultOrder());
         std::ranges::stable_sort(
-            this->badges_, {}, [&](const Badge &badge) {
+            badges, {}, [&](const Badge &badge) {
                 const auto at = order.indexOf(badge.source);
                 return at < 0 ? qsizetype{NO_PLACE} : at;
             });
     }
+
+    return badges;
+}
+
+void BadgeHQLookView::setLoading()
+{
+    this->hideTooltip();
+    this->fade_.stop();
+    this->loading_ = true;
+    this->shown_ = 0;
+    this->badges_.clear();
+    this->name_.clear();
+    this->paint_.reset();
+    this->rank_ = 0;
+    this->counts_ = {};
+    this->clock_.start();
+    this->pulse_.start();
+    this->relayout();
+}
+
+void BadgeHQLookView::setProfile(const QJsonObject &profile)
+{
+    this->hideTooltip();
+    const bool fade = this->loading_ && this->isVisible() &&
+                      getSettings()->badgehqFadeUsercards;
+    this->heightFrom_ = this->height();
+    this->badges_ = wornBadges(profile);
 
     this->name_ = profile["displayName"_L1].toString();
     if (this->name_.isEmpty())
@@ -439,7 +500,7 @@ void BadgeHQLookView::setProfile(const QJsonObject &profile)
     auto paint = profile["namePaint"_L1].toObject();
     if (paint.isEmpty())
     {
-        paint = seventv["activePaint"_L1].toObject();
+        paint = profile["seventv"_L1]["activePaint"_L1].toObject();
     }
     if (!paint.isEmpty() && getSettings()->displaySevenTVPaints)
     {
@@ -452,8 +513,28 @@ void BadgeHQLookView::setProfile(const QJsonObject &profile)
 
     const auto rank = profile["rank"_L1].toInt();
     this->rank_ = rank > 0 && rank <= LEADERBOARD_SIZE ? rank : 0;
-    this->count_ = profile["twitchBadges"_L1].toArray().size();
+
+    this->loading_ = false;
+    this->pulse_.stop();
+    this->fade_.stop();
+    this->shown_ = fade ? 0 : 1;
     this->relayout();
+    if (fade)
+    {
+        this->fade_.start();
+    }
+}
+
+void BadgeHQLookView::setCounts(const std::array<qsizetype, 3> &counts)
+{
+    this->counts_ = counts;
+    this->update();
+}
+
+void BadgeHQLookView::setOpenSection(std::optional<BadgeSection> section)
+{
+    this->open_ = section;
+    this->update();
 }
 
 void BadgeHQLookView::setStyled(bool styled)
@@ -475,7 +556,24 @@ void BadgeHQLookView::relayout()
     const auto margin = this->px(10);
     const auto width = this->width();
     const auto left = margin + this->px(12);
-    const auto right = width - left;
+
+    // the rank and the button to their profile sit in the corner
+    const auto icon = this->px(26);
+    const auto top = this->px(2) + this->px(8);
+    this->profileRect_ =
+        QRect(width - margin - this->px(8) - icon, top, icon, icon);
+    auto corner = this->profileRect_.left() - this->px(6);
+    this->rankRect_ = {};
+    if (this->rank_ > 0)
+    {
+        const auto wide = QFontMetrics(this->font(13, true))
+                              .horizontalAdvance(this->rankText()) +
+                          this->px(16);
+        this->rankRect_ = QRect(corner - wide, top, wide, icon);
+        corner = this->rankRect_.left() - this->px(6);
+    }
+    // only the first line has to leave room for them
+    auto right = corner;
     const auto gap = this->px(4);
     const auto badge = this->px(22);
 
@@ -486,6 +584,7 @@ void BadgeHQLookView::relayout()
         {
             x = left;
             y += badge + gap;
+            right = width - left;
         }
     };
     for (auto &b : this->badges_)
@@ -506,50 +605,35 @@ void BadgeHQLookView::relayout()
     this->panel_ = QRect(margin, this->px(2), width - (2 * margin),
                          y - this->px(2));
 
-    // rank and count
-    const auto small = this->px(22);
-    this->rankRect_ = {};
-    this->countRect_ = {};
-    if (this->rank_ > 0 || this->count_ > 0)
+    y += this->px(8);
+    const auto tall = this->px(32);
+    const auto gutter = this->px(8);
+    const auto each =
+        (width - (2 * margin) - (2 * gutter)) / 3.0;
+    for (size_t i = 0; i < this->sectionRects_.size(); i++)
     {
-        y += this->px(8);
-        if (this->rank_ > 0)
-        {
-            const auto text = u"#%1 on BadgeHQ"_s.arg(this->rank_);
-            this->rankRect_ =
-                QRect(margin, y,
-                      QFontMetrics(this->font(12.5, true))
-                              .horizontalAdvance(text) +
-                          this->px(20),
-                      small);
-        }
-        if (this->count_ > 0)
-        {
-            const auto numberWidth =
-                QFontMetrics(this->font(15, true))
-                    .horizontalAdvance(QLocale().toString(
-                        static_cast<qlonglong>(this->count_)));
-            const auto textWidth =
-                QFontMetrics(this->font(13, false))
-                    .horizontalAdvance(this->count_ == 1 ? u" global badge"_s
-                                                         : u" global badges"_s);
-            const auto total = numberWidth + textWidth + 2;
-            this->countRect_ =
-                QRect(width - margin - total, y, total, small);
-        }
-        y += small;
+        const auto from = qRound(margin + ((each + gutter) * double(i)));
+        const auto to = qRound(margin + ((each + gutter) * double(i)) + each);
+        this->sectionRects_[i] = QRect(from, y, to - from, tall);
     }
+    y += tall + this->px(10);
 
-    y += this->px(10);
-    this->profileRect_ =
-        QRect(margin, y, width - (2 * margin), this->px(32));
-    y += this->px(32) + this->px(10);
-
-    if (this->minimumHeight() != y || this->maximumHeight() != y)
+    // grows along with the fade
+    const auto height =
+        this->shown_ < 1 && !this->loading_
+            ? qRound(this->heightFrom_ +
+                     ((y - this->heightFrom_) * this->shown_))
+            : y;
+    if (this->minimumHeight() != height || this->maximumHeight() != height)
     {
-        this->setFixedHeight(y);
+        this->setFixedHeight(height);
     }
     this->update();
+}
+
+QString BadgeHQLookView::rankText() const
+{
+    return u"#%1"_s.arg(this->rank_);
 }
 
 void BadgeHQLookView::paintEvent(QPaintEvent * /*event*/)
@@ -558,26 +642,54 @@ void BadgeHQLookView::paintEvent(QPaintEvent * /*event*/)
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
 
-    const auto box = [&](const QRect &rect, double radius, const QColor &fill,
-                         const QColor &line) {
-        painter.setPen(QPen(line, 1));
-        painter.setBrush(fill);
-        painter.drawRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5),
-                                radius, radius);
-    };
-
     // names and paints are made for dark backgrounds, so the panel stays dark
-    const bool light = !this->styled_ && getTheme()->isLightTheme();
-    const auto text = light ? QColor(0x1c, 0x18, 0x26) : LIGHT_TEXT;
-    const auto softText = light            ? QColor(0x4a, 0x45, 0x58)
-                          : this->styled_ ? LIGHT_TEXT
-                                          : SOFT_TEXT;
-    box(this->panel_, this->px(10),
-        this->styled_ ? QColor(10, 9, 14, 128)
-        : light       ? QColor(0x18, 0x16, 0x20)
-                      : QColor(12, 11, 16, 140),
-        this->styled_ ? QColor(255, 255, 255, 61) : QColor(244, 242, 255, 23));
+    drawBox(painter, this->panel_, this->px(10),
+            this->styled_                 ? QColor(10, 9, 14, 128)
+            : getTheme()->isLightTheme()  ? QColor(0x18, 0x16, 0x20)
+                                          : QColor(12, 11, 16, 140),
+            this->styled_ ? QColor(255, 255, 255, 61)
+                          : QColor(244, 242, 255, 23));
+    if (this->shown_ < 1)
+    {
+        this->paintPlaceholder(painter);
+    }
+    if (!this->loading_)
+    {
+        painter.setOpacity(this->shown_);
+        this->paintLook(painter);
+    }
+    painter.setOpacity(1);
+    this->paintButtons(painter);
+}
 
+void BadgeHQLookView::paintPlaceholder(QPainter &painter)
+{
+    // breathes slowly
+    const auto secs = static_cast<double>(this->clock_.elapsed()) / 1000;
+    const auto way =
+        getSettings()->badgehqFadeUsercards
+            ? 0.5 - (0.5 * std::cos(secs * 2 * std::numbers::pi / 1.6))
+            : 0.5;
+    painter.setOpacity((1 - this->shown_) * (0.08 + (0.09 * way)));
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(Qt::white);
+
+    const auto badge = this->px(22);
+    auto x = this->px(22);
+    const auto y = this->px(12);
+    for (int i = 0; i < 4; i++)
+    {
+        painter.drawRoundedRect(x, y, badge, badge, this->px(4), this->px(4));
+        x += badge + this->px(4);
+    }
+    x += this->px(3);
+    const auto line = this->px(14);
+    painter.drawRoundedRect(x, y + ((badge - line) / 2), this->px(110), line,
+                            this->px(4), this->px(4));
+}
+
+void BadgeHQLookView::paintLook(QPainter &painter)
+{
     for (const auto &badge : this->badges_)
     {
         // BadgeHQ's own art already has the corners
@@ -622,51 +734,33 @@ void BadgeHQLookView::paintEvent(QPaintEvent * /*event*/)
         painter.drawText(this->nameRect_, Qt::AlignLeft | Qt::AlignVCenter,
                          name);
     }
+}
 
-    const auto edge = [&](int alpha) {
-        return this->styled_ ? QColor(255, 255, 255, 77)
-                             : QColor(169, 112, 255, alpha);
-    };
-    if (!this->rankRect_.isEmpty())
+void BadgeHQLookView::paintButtons(QPainter &painter)
+{
+    const bool light = !this->styled_ && getTheme()->isLightTheme();
+    const auto text = light ? QColor(0x1c, 0x18, 0x26) : LIGHT_TEXT;
+    const auto soft = light           ? QColor(0x4a, 0x45, 0x58)
+                      : this->styled_ ? QColor(0xda, 0xd6, 0xe4)
+                                      : SOFT_TEXT;
+    // both are on the panel, which is always dark
+    if (this->rank_ > 0)
     {
-        box(this->rankRect_, this->rankRect_.height() / 2.0,
-            QColor(169, 112, 255, this->hovered_ == Spot::Rank ? 77 : 41),
-            edge(128));
-        painter.setFont(this->font(12.5, true));
-        painter.setPen(text);
-        painter.drawText(this->rankRect_, Qt::AlignCenter,
-                         u"#%1 on BadgeHQ"_s.arg(this->rank_));
-    }
-    if (!this->countRect_.isEmpty())
-    {
-        const auto number =
-            QLocale().toString(static_cast<qlonglong>(this->count_));
-        const auto numberFont = this->font(15, true);
-        auto textFont = this->font(13, false);
-        textFont.setUnderline(this->hovered_ == Spot::Count);
-        painter.setFont(numberFont);
-        painter.setPen(text);
-        painter.drawText(this->countRect_, Qt::AlignLeft | Qt::AlignVCenter,
-                         number);
-        painter.setFont(textFont);
-        painter.setPen(softText);
-        painter.drawText(this->countRect_, Qt::AlignRight | Qt::AlignVCenter,
-                         this->count_ == 1 ? u"global badge"_s
-                                           : u"global badges"_s);
+        const bool hovered = this->hovered_ == Spot::Rank;
+        painter.setOpacity(this->shown_);
+        drawBox(painter, this->rankRect_, this->px(7),
+                QColor(255, 255, 255, hovered ? 46 : 20),
+                QColor(255, 255, 255, 31));
+        painter.setFont(this->font(13, true));
+        painter.setPen(LIGHT_TEXT);
+        painter.drawText(this->rankRect_, Qt::AlignCenter, this->rankText());
+        painter.setOpacity(1);
     }
 
-    box(this->profileRect_, this->profileRect_.height() / 2.0,
-        light ? QColor(this->hovered_ == Spot::Profile ? 0x5b2bb5 : 0x6d35cf)
-              : QColor(169, 112, 255,
-                       this->hovered_ == Spot::Profile ? 71 : 36),
-        edge(115));
-    const auto label = u"Open BadgeHQ profile"_s;
-    const auto labelFont = this->font(14, true);
-    const auto labelWidth = QFontMetrics(labelFont).horizontalAdvance(label);
-    const auto icon = this->px(18);
-    const auto gap = this->px(8);
-    const auto start =
-        this->profileRect_.center().x() - ((labelWidth + icon + gap) / 2);
+    drawBox(painter, this->profileRect_, this->px(7),
+            QColor(169, 112, 255, this->hovered_ == Spot::Profile ? 128 : 56),
+            QColor(255, 255, 255, 31));
+    const auto icon = this->px(16);
     const auto dpr = this->devicePixelRatioF();
     if (this->mark_.size() != QSize(icon, icon) * dpr)
     {
@@ -676,39 +770,106 @@ void BadgeHQLookView::paintEvent(QPaintEvent * /*event*/)
         QSvgRenderer(u":/settings/badgehq.svg"_s).render(&inner);
     }
     painter.drawPixmap(
-        QRectF(start,
+        QRectF(this->profileRect_.left() +
+                   ((this->profileRect_.width() - icon) / 2.0),
                this->profileRect_.top() +
                    ((this->profileRect_.height() - icon) / 2.0),
                icon, icon),
         this->mark_, this->mark_.rect());
-    painter.setFont(labelFont);
-    painter.setPen(LIGHT_TEXT);
-    painter.drawText(QRect(start + icon + gap, this->profileRect_.top(),
-                           labelWidth + 2, this->profileRect_.height()),
-                     Qt::AlignLeft | Qt::AlignVCenter, label);
+
+    for (size_t i = 0; i < this->sectionRects_.size(); i++)
+    {
+        const auto &rect = this->sectionRects_[i];
+        const bool on =
+            this->open_ && static_cast<size_t>(*this->open_) == i;
+        const bool hovered =
+            this->hovered_ == Spot::Section && this->section_ == i;
+        auto fill = light           ? QColor(0, 0, 0, hovered ? 26 : 13)
+                    : this->styled_ ? QColor(10, 9, 14, hovered ? 70 : 128)
+                                    : QColor(255, 255, 255, hovered ? 26 : 13);
+        auto line = light           ? QColor(0, 0, 0, 38)
+                    : this->styled_ ? QColor(255, 255, 255, 61)
+                                    : QColor(244, 242, 255, 31);
+        if (on)
+        {
+            fill = QColor(169, 112, 255, light ? 60 : 90);
+            line = QColor(0xa9, 0x70, 0xff);
+        }
+        drawBox(painter, rect, this->px(8), fill, line);
+
+        const auto nameFont = this->font(13.5, true);
+        const auto countFont = this->font(13.5, false);
+        const auto name = QString::fromLatin1(SECTION_NAMES[i]);
+        const auto count =
+            QLocale().toString(static_cast<qlonglong>(this->counts_[i]));
+        const auto space = this->px(6);
+        const auto nameWidth = QFontMetrics(nameFont).horizontalAdvance(name);
+        const auto countWidth =
+            this->loading_ ? this->px(20)
+                           : QFontMetrics(countFont).horizontalAdvance(count);
+        const auto from =
+            rect.center().x() - ((nameWidth + space + countWidth) / 2);
+        painter.setFont(nameFont);
+        painter.setPen(text);
+        painter.drawText(QRect(from, rect.top(), nameWidth + 2, rect.height()),
+                         Qt::AlignLeft | Qt::AlignVCenter, name);
+        const QRect number(from + nameWidth + space, rect.top(),
+                           countWidth + 2, rect.height());
+        if (this->loading_)
+        {
+            const auto bar = this->px(10);
+            painter.setOpacity(0.14);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(text);
+            painter.drawRoundedRect(
+                QRect(number.left(), rect.center().y() - (bar / 2),
+                      countWidth, bar),
+                this->px(3), this->px(3));
+            painter.setOpacity(1);
+            continue;
+        }
+        painter.setOpacity(this->shown_);
+        painter.setFont(countFont);
+        painter.setPen(soft);
+        painter.drawText(number, Qt::AlignLeft | Qt::AlignVCenter, count);
+        painter.setOpacity(1);
+    }
 }
 
-BadgeHQLookView::Spot BadgeHQLookView::spotAt(const QPoint &pos) const
+std::pair<BadgeHQLookView::Spot, size_t> BadgeHQLookView::spotAt(
+    const QPoint &pos) const
 {
     if (this->rankRect_.contains(pos))
     {
-        return Spot::Rank;
+        return {Spot::Rank, 0};
     }
-    if (this->countRect_.contains(pos))
+    if (this->profileRect_.contains(pos))
     {
-        return Spot::Count;
+        return {Spot::Profile, 0};
     }
-    return this->profileRect_.contains(pos) ? Spot::Profile : Spot::None;
+    for (size_t i = 0; i < this->sectionRects_.size(); i++)
+    {
+        if (this->sectionRects_[i].contains(pos))
+        {
+            return {Spot::Section, i};
+        }
+    }
+    return {Spot::None, 0};
 }
 
 void BadgeHQLookView::mouseMoveEvent(QMouseEvent *event)
 {
-    const auto spot = this->spotAt(event->pos());
-    if (spot != this->hovered_)
+    const auto [spot, section] = this->spotAt(event->pos());
+    if (spot != this->hovered_ || section != this->section_)
     {
         this->hovered_ = spot;
+        this->section_ = section;
         this->setCursor(spot == Spot::None ? Qt::ArrowCursor
                                            : Qt::PointingHandCursor);
+        this->setToolTip(spot == Spot::Profile ? u"Open BadgeHQ profile"_s
+                         : spot == Spot::Rank
+                             ? u"Place on the BadgeHQ leaderboard"_s
+                             : QString{});
         this->update();
     }
 
@@ -741,7 +902,7 @@ void BadgeHQLookView::mouseMoveEvent(QMouseEvent *event)
 void BadgeHQLookView::mousePressEvent(QMouseEvent *event)
 {
     this->pressed_ = event->button() == Qt::LeftButton
-                         ? this->spotAt(event->pos())
+                         ? this->spotAt(event->pos()).first
                          : Spot::None;
     if (this->pressed_ == Spot::None)
     {
@@ -752,14 +913,22 @@ void BadgeHQLookView::mousePressEvent(QMouseEvent *event)
 
 void BadgeHQLookView::mouseReleaseEvent(QMouseEvent *event)
 {
-    const auto spot = std::exchange(this->pressed_, Spot::None);
-    if (spot == Spot::None || spot != this->spotAt(event->pos()))
+    const auto pressed = std::exchange(this->pressed_, Spot::None);
+    const auto [spot, section] = this->spotAt(event->pos());
+    if (pressed == Spot::None || pressed != spot)
     {
         return;
     }
-    const auto &action = spot == Spot::Rank    ? this->onRankClicked
-                         : spot == Spot::Count ? this->onCountClicked
-                                               : this->onProfileClicked;
+    if (spot == Spot::Section)
+    {
+        if (this->onSectionClicked)
+        {
+            this->onSectionClicked(static_cast<BadgeSection>(section));
+        }
+        return;
+    }
+    const auto &action =
+        spot == Spot::Rank ? this->onRankClicked : this->onProfileClicked;
     if (action)
     {
         action();

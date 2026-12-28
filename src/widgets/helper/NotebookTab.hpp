@@ -11,6 +11,7 @@
 
 #include <pajlada/settings/setting.hpp>
 #include <pajlada/signals/signalholder.hpp>
+#include <QTimer>
 #include <QColor>
 #include <QMenu>
 #include <QPixmap>
@@ -18,6 +19,7 @@
 
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 namespace chatterino {
 
@@ -106,6 +108,16 @@ public:
 
     void moveAnimated(QPoint targetPos, bool animated = true);
 
+    /// A channel in the default title
+    struct ChannelName {
+        QString text;
+        QString login;
+        bool kick = false;
+
+        bool operator==(const ChannelName &) const = default;
+    };
+    void setChannelNames(std::vector<ChannelName> names);
+
     QRect getDesiredRect() const;
     void tabSizeChanged();
 
@@ -157,6 +169,12 @@ protected:
 
 private:
     void showRenameDialog();
+
+    /// Draws the title with every channel's name in its 7TV paint. False if
+    /// there's no paint to show.
+    bool drawPaintedTitle(QPainter &painter, const QRect &rect,
+                          const QString &title, const QColor &color,
+                          bool alignLeft);
 
     bool hasXButton() const;
     bool reservesXButtonSpace() const;
@@ -212,6 +230,10 @@ private:
     QString customTitle_;
     QColor customTabColor_;
     QString defaultTitle_;
+    std::vector<ChannelName> channelNames_;
+    bool knowsPaints_ = false;
+    /// Next frame of a moving paint
+    QTimer paintTimer_;
 
     bool selected_{};
     bool mouseOver_{};

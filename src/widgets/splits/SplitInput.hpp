@@ -148,6 +148,8 @@ protected:
     void initLayout();
     bool eventFilter(QObject *obj, QEvent *event) override;
     void installTextEditEvents();
+    /// Whether Enter should send, though the emote or name list is open
+    bool enterSends(const QEvent *event) const;
     void onCursorPositionChanged();
     void onTextChanged();
     void bindNukePreviewChannel();

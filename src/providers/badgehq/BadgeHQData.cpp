@@ -429,7 +429,17 @@ std::optional<OwnBadges> parseOwnBadges(const QByteArray &payload)
         .badge = badge.value("selected").toString(),
         .staff = staff.value("selected").toString(),
         .animated = {},
+        .order = {},
+        .hidden = {},
     };
+    for (const auto &id : root.value("order").toArray())
+    {
+        own.order.append(id.toString());
+    }
+    for (const auto &id : root.value("hidden").toArray())
+    {
+        own.hidden.append(id.toString());
+    }
     const auto animated = root.value("animated").toObject();
     for (auto it = animated.begin(); it != animated.end(); ++it)
     {
@@ -501,6 +511,29 @@ ListPtr withWorn(const ListPtr &list, const QString &userID,
     else
     {
         changed->ids[userID] = std::move(worn);
+    }
+    return changed;
+}
+
+ListPtr withOrder(const ListPtr &list, const QString &userID,
+                  const QStringList &order, const QStringList &hidden)
+{
+    auto changed = std::make_shared<List>(*list);
+    if (order.isEmpty())
+    {
+        changed->orders.remove(userID);
+    }
+    else
+    {
+        changed->orders[userID] = order;
+    }
+    if (hidden.isEmpty())
+    {
+        changed->hidden.remove(userID);
+    }
+    else
+    {
+        changed->hidden[userID] = hidden;
     }
     return changed;
 }
@@ -590,6 +623,20 @@ QStringList cleanOrder(const QStringList &order, const QStringList &defaults)
             }
         }
         result.insert(at, defaults.at(i));
+    }
+    return result;
+}
+
+QStringList putBack(const QStringList &order, const QStringList &moved)
+{
+    auto result = order;
+    qsizetype next = 0;
+    for (auto &id : result)
+    {
+        if (moved.contains(id))
+        {
+            id = moved.at(next++);
+        }
     }
     return result;
 }

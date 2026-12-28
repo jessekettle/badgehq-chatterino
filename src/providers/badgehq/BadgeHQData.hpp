@@ -89,6 +89,9 @@ struct OwnBadges {
     QString badge;
     QString staff;
     QSet<QString> animated;
+    /// Empty while they use the normal order
+    QStringList order;
+    QStringList hidden;
 
     const OwnedBadge *find(const QString &id) const;
 };
@@ -112,6 +115,11 @@ std::optional<QJsonObject> nextChange(const OwnBadges &own,
 ListPtr withWorn(const ListPtr &list, const QString &userID,
                  const QStringList &ids);
 
+/// `list` with this user's order (empty for the normal one) and hidden sources
+/// replaced
+ListPtr withOrder(const ListPtr &list, const QString &userID,
+                  const QStringList &order, const QStringList &hidden);
+
 /// What the user switched off in the settings
 struct Switches {
     QSet<QString> off;
@@ -133,6 +141,10 @@ QStringList withNewSources(QStringList order, std::vector<Source> sources);
 /// Every provider once: unknown ones dropped, missing ones put after the one
 /// they follow in `defaults`
 QStringList cleanOrder(const QStringList &order, const QStringList &defaults);
+
+/// `order` after the ones in `moved` were dragged around: they share the places
+/// they had, everything else stays where it was
+QStringList putBack(const QStringList &order, const QStringList &moved);
 
 bool isHidden(const QStringList &hidden, QStringView provider);
 

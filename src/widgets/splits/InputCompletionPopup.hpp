@@ -33,6 +33,8 @@ public:
 
     bool eventFilter(QObject *watched, QEvent *event) override;
     bool hasResults() const;
+    /// Whether the arrow keys were used since the text last changed
+    bool wasNavigated() const;
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -58,6 +60,8 @@ private:
 
     std::optional<CompletionKind> currentKind_{};
     ChannelPtr currentChannel_{};
+
+    bool navigated_ = false;
 };
 
 }

@@ -4,36 +4,62 @@
 #include "widgets/BaseWidget.hpp"
 
 #include <QColor>
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QPixmap>
 #include <QRect>
+#include <QTimer>
+#include <QVariantAnimation>
 
+#include <array>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace chatterino {
 
 class Paint;
 class TooltipWidget;
+enum class BadgeSection : uint8_t;
 
 /// How someone looks in chat with their badges and painted name, their place
-/// on the leaderboard and a button to their profile. Same as the top of the
-/// extension's user cards.
+/// on the leaderboard, a button to their profile and one for each kind of
+/// badge they have.
 class BadgeHQLookView final : public BaseWidget
 {
 public:
+    struct Badge {
+        ImagePtr image;
+        QString title;
+        QString source;
+        QColor background;
+        QRect rect;
+    };
+
     explicit BadgeHQLookView(QWidget *parent);
 
+    /// The badges next to someone's name, in their order. `all` is with the
+    /// ones they or you turned off.
+    static std::vector<Badge> wornBadges(const QJsonObject &profile,
+                                         bool all = false);
+
+    /// Shows a placeholder until the next setProfile
+    void setLoading();
     /// `profile` is what BadgeHQ's /api/user/ returns
     void setProfile(const QJsonObject &profile);
+    void setCounts(const std::array<qsizetype, 3> &counts);
+    /// Which badges the card is showing
+    void setOpenSection(std::optional<BadgeSection> section);
     /// Over someone's own card style
     void setStyled(bool styled);
 
     bool hasAnimatedImages() const;
 
     std::function<void()> onRankClicked;
-    std::function<void()> onCountClicked;
+    std::function<void(BadgeSection)> onSectionClicked;
     std::function<void()> onProfileClicked;
 
 protected:
@@ -47,21 +73,26 @@ protected:
     void scaleChangedEvent(float scale) override;
 
 private:
-    struct Badge {
-        ImagePtr image;
-        QString title;
-        QString source;
-        QColor background;
-        QRect rect;
-    };
-
-    enum class Spot : uint8_t { None, Rank, Count, Profile };
+    enum class Spot : uint8_t { None, Rank, Profile, Section };
 
     int px(double size) const;
     QFont font(double size, bool bold) const;
     void relayout();
-    Spot spotAt(const QPoint &pos) const;
+    /// The second is which section
+    std::pair<Spot, size_t> spotAt(const QPoint &pos) const;
     void hideTooltip();
+    void paintPlaceholder(QPainter &painter);
+    void paintLook(QPainter &painter);
+    void paintButtons(QPainter &painter);
+    QString rankText() const;
+
+    bool loading_ = false;
+    /// 0 is the placeholder, 1 the finished look
+    qreal shown_ = 1;
+    qreal heightFrom_ = 0;
+    QVariantAnimation fade_;
+    QTimer pulse_;
+    QElapsedTimer clock_;
 
     std::vector<Badge> badges_;
     QString name_;
@@ -69,17 +100,19 @@ private:
     std::shared_ptr<Paint> paint_;
     QPixmap mark_;
     int rank_ = 0;
-    qsizetype count_ = 0;
+    std::array<qsizetype, 3> counts_{};
+    std::optional<BadgeSection> open_;
     bool styled_ = false;
 
     QRect panel_;
     QRect nameRect_;
     QRect rankRect_;
-    QRect countRect_;
     QRect profileRect_;
+    std::array<QRect, 3> sectionRects_;
 
     Spot hovered_ = Spot::None;
     Spot pressed_ = Spot::None;
+    size_t section_ = 0;
     const Badge *hoveredBadge_ = nullptr;
     TooltipWidget *tooltip_ = nullptr;
 };

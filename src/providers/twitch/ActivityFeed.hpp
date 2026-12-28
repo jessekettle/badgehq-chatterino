@@ -4,6 +4,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -45,6 +46,11 @@ enum class EventType {
 
 void addPlatformEvent(Channel &source, const MessagePtr &message,
                       EventType type, double amount = -1);
+
+/// Looks up someone's 7TV paint and badge if they aren't known yet. `done` is
+/// called when there's something to show.
+void loadCosmetics(const QString &id, const QString &login,
+                   std::function<void()> done);
 
 /// Plural name for the right-click menu, like "gifted subs"
 QString eventTypeName(EventType type);

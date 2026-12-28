@@ -179,7 +179,7 @@ public:
 
     QStringSetting themeName{"/appearance/theme/name", "BadgeHQ"};
     QStringSetting lightSystemThemeName{"/appearance/theme/lightSystem",
-                                        "Light"};
+                                        "BadgeHQ Light"};
     QStringSetting darkSystemThemeName{"/appearance/theme/darkSystem",
                                        "BadgeHQ"};
 

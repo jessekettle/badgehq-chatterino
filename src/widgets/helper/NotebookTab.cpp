@@ -11,6 +11,8 @@
 #include "controllers/hotkeys/HotkeyCategory.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/recording/ChatRecordingController.hpp"
+#include "providers/seventv/paints/Paint.hpp"
+#include "providers/seventv/SeventvPaints.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
@@ -39,6 +41,7 @@
 #include <QLinearGradient>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -350,6 +353,15 @@ NotebookTab::NotebookTab(Notebook *notebook, Role role)
 
     this->setMouseTracking(true);
 
+    this->paintTimer_.setSingleShot(true);
+    QObject::connect(&this->paintTimer_, &QTimer::timeout, this, [this] {
+        this->update();
+    });
+    getSettings()->badgehqTabPaints.connect(
+        [this](auto, auto) {
+            this->update();
+        },
+        this->managedConnections_, false);
     if (this->role_ == Role::GroupHeader)
     {
         this->setToolTip(
@@ -1616,6 +1628,132 @@ void NotebookTab::moveAnimated(QPoint targetPos, bool animated)
     this->positionChangedAnimation_.start();
 }
 
+void NotebookTab::setChannelNames(std::vector<ChannelName> names)
+{
+    if (!this->knowsPaints_)
+    {
+        this->knowsPaints_ = true;
+        this->managedConnections_.managedConnect(
+            getApp()->getSeventvPaints()->paintChanged,
+            [this](const QString &user, bool kick) {
+                if (std::ranges::any_of(
+                        this->channelNames_, [&](const ChannelName &name) {
+                            return name.kick == kick &&
+                                   name.login.compare(
+                                       user, Qt::CaseInsensitive) == 0;
+                        }))
+                {
+                    this->update();
+                }
+            });
+    }
+    if (names != this->channelNames_)
+    {
+        this->channelNames_ = std::move(names);
+        this->update();
+    }
+}
+
+bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
+                                   const QString &title, const QColor &color,
+                                   bool alignLeft)
+{
+    const auto *settings = getSettings();
+    if (this->role_ != Role::Page || this->channelNames_.empty() ||
+        !settings->badgehqTabPaints || !settings->displaySevenTVPaints)
+    {
+        return false;
+    }
+
+    auto names = this->channelNames_;
+    if (this->hasCustomTitle())
+    {
+        // a renamed tab with one channel still belongs to it
+        if (names.size() != 1)
+        {
+            return false;
+        }
+        names.front().text = title;
+    }
+
+    const auto *paints = getApp()->getSeventvPaints();
+    std::vector<std::shared_ptr<Paint>> found;
+    for (const auto &name : names)
+    {
+        found.push_back(name.login.isEmpty()
+                            ? nullptr
+                            : paints->getPaint(name.login, name.kick));
+        if (found.back() && !found.back()->loaded())
+        {
+            found.back()->ensureLoaded();
+            found.back() = nullptr;
+            this->paintTimer_.start(500);
+        }
+    }
+    if (std::ranges::none_of(found, [](const auto &paint) {
+            return paint != nullptr;
+        }))
+    {
+        return false;
+    }
+
+    const auto scale = this->scale();
+    const auto font = painter.font();
+    const QFontMetricsF metrics(font, this);
+    const auto comma = QStringLiteral(", ");
+    auto width = metrics.horizontalAdvance(comma) * double(names.size() - 1);
+    for (const auto &name : names)
+    {
+        width += metrics.horizontalAdvance(name.text);
+    }
+    const auto height = metrics.height();
+    auto x = alignLeft ? double(rect.left())
+                       : rect.left() + ((rect.width() - width) / 2);
+    const auto y = rect.top() + ((rect.height() - height) / 2);
+
+    painter.save();
+    // shadows may reach over the text, but not over the close button
+    painter.setClipRect(QRect(rect.left() - int(4 * scale), 0,
+                              rect.width() + int(6 * scale), this->height()),
+                        Qt::IntersectClip);
+    bool moving = false;
+    for (size_t i = 0; i < names.size(); i++)
+    {
+        if (i > 0)
+        {
+            painter.drawText(QPointF(x, y + metrics.ascent()), comma);
+            x += metrics.horizontalAdvance(comma);
+        }
+        const auto &text = names[i].text;
+        const auto advance = metrics.horizontalAdvance(text);
+        if (const auto &paint = found[i])
+        {
+            const auto margins = paint->getShadowMargins(scale);
+            const QSizeF size(advance + margins.left() + margins.right() + 1,
+                              height + margins.top() + margins.bottom());
+            const auto pixmap = paint->getPixmap(
+                text, font, color, size, scale,
+                static_cast<float>(this->devicePixelRatioF()), margins, false);
+            painter.drawPixmap(QPointF(x - margins.left(), y - margins.top()),
+                               pixmap);
+            moving |= paint->animated();
+        }
+        else
+        {
+            painter.drawText(QPointF(x, y + metrics.ascent()), text);
+        }
+        x += advance;
+    }
+    painter.restore();
+
+    if (moving && this->window() == QApplication::activeWindow())
+    {
+        // hidden tabs aren't painted, so this stops by itself
+        this->paintTimer_.start(66);
+    }
+    return true;
+}
+
 void NotebookTab::paintEvent(QPaintEvent *)
 {
     auto *app = getApp();
@@ -1942,7 +2080,11 @@ void NotebookTab::paintEvent(QPaintEvent *)
 
     QTextOption option(alignment);
     option.setWrapMode(QTextOption::NoWrap);
-    painter.drawText(textRect, displayTitle, option);
+    if (!this->drawPaintedTitle(painter, textRect, displayTitle, colors.text,
+                                alignLeft))
+    {
+        painter.drawText(textRect, displayTitle, option);
+    }
 
     // draw close x
     if (this->shouldDrawXButton())

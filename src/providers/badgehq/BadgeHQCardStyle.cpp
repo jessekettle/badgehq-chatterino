@@ -895,7 +895,7 @@ void CardPainter::paintBorder(QPainter &painter, const QRectF &card,
         const auto at = std::fmod(secs, 2.6) / 2.6;
         const auto way = at < 0.5 ? eased(Ease::InOut, 39, at * 2)
                                   : 1 - eased(Ease::InOut, 39, (at - 0.5) * 2);
-        painter.setOpacity(mix(0.75, 1, way));
+        painter.setOpacity(painter.opacity() * mix(0.75, 1, way));
         const auto width = NEON_WIDTH * scale;
         const auto outer = card.adjusted(-width, -width, width, width);
         // the glow a blurred shadow gives, a pixel at a time

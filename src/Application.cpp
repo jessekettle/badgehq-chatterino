@@ -82,6 +82,7 @@
 #include "util/Helpers.hpp"
 #include "util/MemoryReclaimer.hpp"
 #include "util/PostToThread.hpp"
+#include "widgets/dialogs/BadgeHQNews.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/Split.hpp"
@@ -441,6 +442,7 @@ int Application::run()
     });
 
     MoltorinoAuth::scheduleStartupRefresh();
+    showBadgeHQNewsIfUpdated(&this->windows->getMainWindow());
 
     return QApplication::exec();
 }

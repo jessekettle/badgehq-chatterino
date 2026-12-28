@@ -414,6 +414,13 @@ public:
     BoolSetting badgehqStreamNookMember = {"/badgehq/streamNookMember", true};
     BoolSetting badgehqUsercards = {"/badgehq/usercards", true};
     BoolSetting badgehqMovingUsercards = {"/badgehq/movingUsercards", true};
+    IntSetting badgehqUsercardSize = {"/badgehq/usercardSize", 100};
+    BoolSetting badgehqFadeUsercards = {"/badgehq/fadeUsercards", true};
+    BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};
+    BoolSetting badgehqVanityTab = {"/badgehq/vanityTab", true};
+    BoolSetting badgehqEnterPicks = {"/badgehq/enterPicksSuggestion", false};
+    BoolSetting badgehqShowNews = {"/badgehq/showNews", true};
+    QStringSetting badgehqSeenNews = {"/badgehq/seenNews", ""};
     BoolSetting useCustomFfzModeratorBadges = {
         "/appearance/badges/useCustomFfzModeratorBadges", true};
     BoolSetting useCustomFfzVipBadges = {
@@ -1378,7 +1385,7 @@ public:
                                         "standard"};
     BoolSetting showEmoteTabCarouselNames{
         "/moltorino/showEmoteTabCarouselNames", true};
-    BoolSetting includePotatCommands{"/moltorino/includePotatCommands", true};
+    BoolSetting includePotatCommands{"/moltorino/includePotatCommands", false};
     BoolSetting showPotatCommandAliases{"/moltorino/showPotatCommandAliases",
                                         true};
     BoolSetting hideUnavailableModCommands{

@@ -1947,6 +1947,8 @@ std::optional<ThemeCustomizationProfile> builtInCustomizationProfile(
         profile.timestampText = profile.systemText;
         profile.accent = QColor(u"#a970ff"_s);
         profile.chatBorderColor = QColor(u"#8d82a8"_s);
+        // the row colour is here, the normal chat setting turns it on
+        profile.useThemeMessageRows = false;
         profile.alternateMessageOpacity = 90;
         profile.alternateMessageContrast = 100;
 
@@ -1960,6 +1962,42 @@ std::optional<ThemeCustomizationProfile> builtInCustomizationProfile(
             {u"messages"_s, QJsonObject{{u"backgrounds"_s, rows},
                                         {u"textColors"_s, link}}},
             {u"overlayMessages"_s, QJsonObject{{u"textColors"_s, link}}},
+            {u"splits"_s, QJsonObject{{u"header"_s, header}}},
+        };
+        return profile;
+    }
+    if (id == u"badgehq-light")
+    {
+        auto base = builtInCustomizationProfile(u"badgehq");
+        if (!base)
+        {
+            return std::nullopt;
+        }
+        profile = std::move(*base);
+        profile.name = u"BadgeHQ Light"_s;
+        profile.background = QColor(u"#efebf7"_s);
+        profile.chatBackground = QColor(u"#fbf9ff"_s);
+        profile.surface = QColor(u"#e7e1f3"_s);
+        profile.raisedSurface = QColor(u"#dcd2f0"_s);
+        profile.text = QColor(u"#1c1826"_s);
+        profile.chatText = profile.text;
+        profile.mutedText = QColor(u"#5d5572"_s);
+        profile.systemText = profile.mutedText;
+        profile.timestampText = profile.mutedText;
+        profile.accent = QColor(u"#6d35cf"_s);
+        profile.chatBorderColor = QColor(u"#8d82a8"_s);
+        // a dark shadow behind dark text only smudges it
+        profile.messageShadow = false;
+
+        profile.originalColors = {};
+        profile.originalGeneratedColors =
+            buildCustomizedTheme(profile).value(u"colors"_s).toObject();
+        const QJsonObject rows{{u"alternate"_s, u"#f1ecfa"_s}};
+        const QJsonObject link{{u"link"_s, u"#6d35cf"_s}};
+        const QJsonObject header{{u"focusedText"_s, u"#6d35cf"_s}};
+        profile.originalColors = QJsonObject{
+            {u"messages"_s, QJsonObject{{u"backgrounds"_s, rows},
+                                        {u"textColors"_s, link}}},
             {u"splits"_s, QJsonObject{{u"header"_s, header}}},
         };
         return profile;

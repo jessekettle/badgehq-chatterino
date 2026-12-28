@@ -10,7 +10,9 @@
 #include "common/WindowDescriptors.hpp"
 #include "controllers/recording/ChatRecordingController.hpp"
 #include "debug/AssertInGuiThread.hpp"
+#include "providers/kick/KickChannel.hpp"
 #include "providers/twitch/ActivityChannel.hpp"
+#include "providers/twitch/ActivityFeed.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/youtube/YouTubeChatServer.hpp"
 #include "singletons/Fonts.hpp"
@@ -32,6 +34,7 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPointer>
 
 #include <algorithm>
 
@@ -1039,6 +1042,8 @@ void SplitContainer::refreshTabTitle()
 
     QString newTitle = "";
     bool first = true;
+    std::vector<NotebookTab::ChannelName> names;
+    this->tabPaintConnections_.clear();
 
     for (const auto &chatWidget : this->splits_)
     {
@@ -1063,6 +1068,38 @@ void SplitContainer::refreshTabTitle()
         newTitle += channelName;
 
         first = false;
+
+        const auto channel = chatWidget->getChannel();
+        NotebookTab::ChannelName name{.text = channelName};
+        if (auto *twitch = dynamic_cast<TwitchChannel *>(channel.get());
+            twitch != nullptr && channel->getType() == Channel::Type::Twitch)
+        {
+            name.login = twitch->getName();
+            const auto load = [tab = QPointer(this->tab_), twitch] {
+                activityfeed::loadCosmetics(twitch->roomId(), twitch->getName(),
+                                            [tab] {
+                                                if (tab)
+                                                {
+                                                    tab->QWidget::update();
+                                                }
+                                            });
+            };
+            if (twitch->roomId().isEmpty())
+            {
+                this->tabPaintConnections_.emplace_back(
+                    twitch->roomIdChanged.connect(load));
+            }
+            else
+            {
+                load();
+            }
+        }
+        else if (auto *kick = dynamic_cast<KickChannel *>(channel.get()))
+        {
+            name.login = kick->slug();
+            name.kick = true;
+        }
+        names.push_back(std::move(name));
     }
 
     if (newTitle.isEmpty())
@@ -1071,6 +1108,7 @@ void SplitContainer::refreshTabTitle()
     }
 
     this->tab_->setDefaultTitle(newTitle);
+    this->tab_->setChannelNames(std::move(names));
 }
 
 void SplitContainer::refreshTabLiveStatus()

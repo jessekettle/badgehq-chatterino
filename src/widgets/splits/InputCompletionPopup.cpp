@@ -11,6 +11,8 @@
 #include "util/LayoutCreator.hpp"
 #include "widgets/splits/InputCompletionItem.hpp"
 
+#include <QKeyEvent>
+
 namespace chatterino {
 
 InputCompletionPopup::InputCompletionPopup(QWidget *parent)
@@ -47,6 +49,7 @@ void InputCompletionPopup::updateCompletion(const QString &text,
                                             CompletionKind kind,
                                             ChannelPtr channel)
 {
+    this->navigated_ = false;
     if (!channel)
     {
         this->endCompletion();
@@ -150,7 +153,20 @@ void InputCompletionPopup::setInputAction(ActionCallback callback)
 
 bool InputCompletionPopup::eventFilter(QObject *watched, QEvent *event)
 {
+    if (event->type() == QEvent::KeyPress)
+    {
+        const auto key = static_cast<QKeyEvent *>(event)->key();
+        if (key == Qt::Key_Up || key == Qt::Key_Down)
+        {
+            this->navigated_ = true;
+        }
+    }
     return this->ui_.listView->eventFilter(watched, event);
+}
+
+bool InputCompletionPopup::wasNavigated() const
+{
+    return this->navigated_;
 }
 
 bool InputCompletionPopup::hasResults() const

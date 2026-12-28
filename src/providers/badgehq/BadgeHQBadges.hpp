@@ -4,6 +4,8 @@
 #include "providers/badgehq/BadgeHQData.hpp"
 #include "util/QStringHash.hpp"  // IWYU pragma: keep
 
+#include <utility>
+#include <optional>
 #include <boost/unordered/unordered_flat_map.hpp>
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
@@ -50,13 +52,19 @@ public:
 
     /// Shows a badge change right away, the list takes a while to have it
     void setWorn(const QString &userID, const QStringList &ids);
+    /// An own order (empty for the normal one) and hidden sources just saved
+    void setOrder(const QString &userID, const QStringList &order,
+                  const QStringList &hidden);
 
     static bool isSourceOn(const QString &provider);
     static void setSourceOn(const QString &provider, bool on);
+    static void setSourcesOn(const QStringList &providers, bool on);
 
     pajlada::Signals::NoArgSignal badgesUpdated;
 
 private:
+    /// Puts own changes in the list that's known now
+    void applyOwn();
     struct FeedState {
         QString version;
         QElapsedTimer lastLoad;
@@ -74,7 +82,9 @@ private:
     FeedState &state(badgehq::Feed feed);
 
     struct Worn {
-        QStringList ids;
+        std::optional<QStringList> ids;
+        /// Order and hidden sources
+        std::optional<std::pair<QStringList, QStringList>> look;
         QElapsedTimer since;
     };
     /// Own changes that the list may not have yet, by user ID

@@ -370,7 +370,10 @@ void GeneralPageView::updateNavigationHighlighting()
         }
         else
         {
-            group.navigationLink->setStyleSheet("");
+            // an empty style leaves the old colours behind
+            group.navigationLink->setStyleSheet(
+                QStringLiteral("color: %1; background-color: transparent;")
+                    .arg(settingsTheme().mutedText.name(QColor::HexRgb)));
         }
     }
 }
