@@ -15,7 +15,7 @@ using namespace chatterino::badgehq;
 
 namespace {
 
-const QByteArray OWN_LIST = R"({
+const QByteArray OWN_LIST = R"json({
     "badges": [
         {"id": "developer", "tooltip": "BadgeHQ Developer", "images": {
             "1x": "https://old.example/badges/v1/developer-1x.webp?v=5",
@@ -34,9 +34,9 @@ const QByteArray OWN_LIST = R"({
         "4": ["homies-custom"],
         "5": ["homies-sup", "bttv"]
     }
-})";
+})json";
 
-const QByteArray THIRD_LIST = R"({
+const QByteArray THIRD_LIST = R"json({
     "sources": [
         {"id": "wydios", "name": "Wydios", "site": "https://wydios.de/",
          "order": 3, "enabled": true},
@@ -62,21 +62,21 @@ const QByteArray THIRD_LIST = R"({
         {"s": "chatty", "t": "Chatty Dev", "i1": "https://e.example/1",
          "users": [], "logins": ["SomeOne"]}
     ]
-})";
+})json";
 
-const QByteArray HOMIES_LIST = R"({"badges": [
+const QByteArray HOMIES_LIST = R"json({"badges": [
     {"userId": "3", "username": "x", "tooltip": "Custom",
      "image1": "https://h.example/18.webp"},
     {"userId": "4", "username": "y", "tooltip": "Custom",
      "image1": "https://h.example/18.webp"},
     {"userId": "5", "username": "z", "tooltip": "Custom",
      "image1": "https://h.example/18.webp"}
-]})";
+]})json";
 
-const QByteArray SUPPORT_LIST = R"({"badges": [
+const QByteArray SUPPORT_LIST = R"json({"badges": [
     {"tooltip": "Homies Supporter", "image1": "https://h.example/s.png",
      "users": ["3", "4", "5"]}
-]})";
+]})json";
 
 Snapshot makeSnapshot(const std::vector<std::pair<Feed, QByteArray>> &feeds)
 {
@@ -167,8 +167,8 @@ TEST(BadgeHQData, isHidden)
 
 TEST(BadgeHQData, invalidLists)
 {
-    const QByteArray error = R"({"error": "unavailable"})";
-    const QByteArray noUsers = R"({"badges": []})";
+    const QByteArray error = R"json({"error": "unavailable"})json";
+    const QByteArray noUsers = R"json({"badges": []})json";
 
     EXPECT_EQ(parseList(Feed::BadgeHQ, ""), nullptr);
     EXPECT_EQ(parseList(Feed::BadgeHQ, "[]"), nullptr);
@@ -272,7 +272,7 @@ TEST(BadgeHQData, hiddenHomies)
 
 TEST(BadgeHQData, moltorinoChoice)
 {
-    const QByteArray list = R"({
+    const QByteArray list = R"json({
         "badges": [
             {"id": "low", "tooltip": "Low", "priority": 30,
              "images": {"1x": "https://m.example/low"}},
@@ -289,7 +289,7 @@ TEST(BadgeHQData, moltorinoChoice)
             "5": {"badges": ["high"], "hidden": ["7"]},
             "6": {"badges": []}
         }
-    })";
+    })json";
     const auto snapshot = makeSnapshot({{Feed::Moltorino, list}});
 
     const auto worn = [&](const QString &userID) -> QString {
