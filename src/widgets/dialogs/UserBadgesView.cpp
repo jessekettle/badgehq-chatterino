@@ -165,11 +165,9 @@ public:
         this->relayout();
     }
 
-    void showSection(size_t section)
+    int sectionTop(size_t section) const
     {
-        this->hideTooltip();
-        this->shown_ = section;
-        this->relayout();
+        return section < this->tops_.size() ? this->tops_[section] : 0;
     }
 
     void setStyle(float scale, const QFont &font, const QColor &textColor,
@@ -196,11 +194,11 @@ public:
 
     bool hasAnimatedBadges() const
     {
-        const auto *section = this->current();
-        return section != nullptr &&
-               std::ranges::any_of(section->badges, [](const Badge &badge) {
-                   return badge.image->animated();
-               });
+        return std::ranges::any_of(this->sections_, [](const auto &section) {
+            return std::ranges::any_of(section.badges, [](const Badge &badge) {
+                return badge.image->animated();
+            });
+        });
     }
 
 protected:
@@ -295,58 +293,84 @@ protected:
             }
             return;
         }
-        const auto *section = this->current();
-        if (section == nullptr)
+        bool moving = false;
+        for (size_t i = 0; i < this->sections_.size(); i++)
         {
-            return;
+            moving |= this->paintSection(painter, this->sections_[i],
+                                         this->tops_[i], view, fades);
         }
+        this->setMoving(moving);
+    }
 
+private:
+    static constexpr int TILE_SIZE = 32;
+    static constexpr int BADGE_SIZE = 22;
+    static constexpr int TILE_GAP = 4;
+    static constexpr int SECTION_GAP = 10;
+    static constexpr int LOGICAL_TITLE_HEIGHT = 32;
+    static constexpr int LOGICAL_MARGIN = 10;
+    static constexpr int TOOLTIP_IMAGE_SIZE = 72;
+    static constexpr int LOGICAL_TOOLTIP_WIDTH = 260;
+    static constexpr int PLACEHOLDERS = 72;
+    static constexpr int FADE_MS = 200;
+
+    enum TileKind : uint8_t { TILE, HOVERED, WORN };
+
+    int px(int size) const
+    {
+        return std::max(1, qRound(size * this->gridScale_));
+    }
+
+    /// True while badges are still fading in
+    bool paintSection(QPainter &painter, const Section &section, int top,
+                      const QRect &view, bool fades)
+    {
         const auto margin = this->px(LOGICAL_MARGIN);
         const auto count = QLocale().toString(
-            static_cast<qlonglong>(section->badges.size()));
+            static_cast<qlonglong>(section.badges.size()));
         auto titleFont = this->font();
-        titleFont.setPixelSize(this->px(16));
+        titleFont.setPixelSize(this->px(15));
         titleFont.setBold(true);
-        const QRect title(margin, 0, this->width() - (2 * margin),
+        const QRect title(margin, top, this->width() - (2 * margin),
                           this->titleHeight());
         painter.setFont(titleFont);
         painter.setPen(this->textColor_);
         painter.drawText(title, Qt::AlignLeft | Qt::AlignVCenter,
-                         section->title);
+                         section.title);
         auto soft = this->textColor_;
         soft.setAlphaF(0.72F);
         auto countFont = this->font();
-        countFont.setPixelSize(this->px(14));
+        countFont.setPixelSize(this->px(13));
         painter.setFont(countFont);
         painter.setPen(soft);
         painter.drawText(
             title.adjusted(QFontMetrics(titleFont)
-                                   .horizontalAdvance(section->title) +
+                                   .horizontalAdvance(section.title) +
                                this->px(8),
                            0, 0, 0),
             Qt::AlignLeft | Qt::AlignVCenter, count);
 
-        if (section->badges.empty())
+        if (section.badges.empty())
         {
-            painter.drawText(QRect(margin, this->titleHeight(),
+            painter.drawText(QRect(margin, top + this->titleHeight(),
                                    this->width() - (2 * margin), this->px(32)),
                              Qt::AlignLeft | Qt::AlignVCenter,
-                             section->emptyText);
-            return;
+                             section.emptyText);
+            return false;
         }
 
         const auto now = this->clock_.elapsed();
         const auto inset = (this->px(TILE_SIZE) - this->px(BADGE_SIZE)) / 2;
         bool moving = false;
-        for (size_t i = 0; i < section->badges.size(); i++)
+        for (size_t i = 0; i < section.badges.size(); i++)
         {
             const auto rect =
-                this->tileRect(static_cast<int>(i), this->titleHeight());
+                this->tileRect(static_cast<int>(i), top + this->titleHeight());
             if (!rect.intersects(view))
             {
                 continue;
             }
-            const auto &badge = section->badges[i];
+            const auto &badge = section.badges[i];
             painter.drawPixmap(rect.topLeft(),
                                this->tile(badge.worn ? WORN
                                           : &badge == this->hoveredBadge_
@@ -382,25 +406,7 @@ protected:
             painter.drawPixmap(target, *pixmap, pixmap->rect());
             painter.setOpacity(1);
         }
-        this->setMoving(moving);
-    }
-
-private:
-    static constexpr int TILE_SIZE = 40;
-    static constexpr int BADGE_SIZE = 26;
-    static constexpr int TILE_GAP = 6;
-    static constexpr int LOGICAL_TITLE_HEIGHT = 36;
-    static constexpr int LOGICAL_MARGIN = 10;
-    static constexpr int TOOLTIP_IMAGE_SIZE = 72;
-    static constexpr int LOGICAL_TOOLTIP_WIDTH = 260;
-    static constexpr int PLACEHOLDERS = 45;
-    static constexpr int FADE_MS = 200;
-
-    enum TileKind : uint8_t { TILE, HOVERED, WORN };
-
-    int px(int size) const
-    {
-        return std::max(1, qRound(size * this->gridScale_));
+        return moving;
     }
 
     int titleHeight() const
@@ -456,7 +462,7 @@ private:
             }
             painter.setPen(QPen(line, 1));
             painter.setBrush(fill);
-            const auto radius = this->px(9);
+            const auto radius = this->px(7);
             painter.drawRoundedRect(
                 QRectF(0, 0, size, size).adjusted(0.5, 0.5, -0.5, -0.5), radius,
                 radius);
@@ -464,26 +470,23 @@ private:
         return tile;
     }
 
-    const Section *current() const
-    {
-        return this->shown_ < this->sections_.size()
-                   ? &this->sections_[this->shown_]
-                   : nullptr;
-    }
-
     const Badge *badgeAt(const QPoint &position) const
     {
-        const auto *section = this->current();
-        if (section == nullptr || this->loading_)
+        if (this->loading_)
         {
             return nullptr;
         }
-        for (size_t i = 0; i < section->badges.size(); i++)
+        for (size_t s = 0; s < this->sections_.size(); s++)
         {
-            if (this->tileRect(static_cast<int>(i), this->titleHeight())
-                    .contains(position))
+            const auto &badges = this->sections_[s].badges;
+            for (size_t i = 0; i < badges.size(); i++)
             {
-                return &section->badges[i];
+                if (this->tileRect(static_cast<int>(i),
+                                   this->tops_[s] + this->titleHeight())
+                        .contains(position))
+                {
+                    return &badges[i];
+                }
             }
         }
         return nullptr;
@@ -512,23 +515,24 @@ private:
 
     void relayout()
     {
+        // cut off at the bottom while loading, it shouldn't scroll
         auto height = 1;
-        const auto *section = this->current();
-        if (this->loading_)
+        this->tops_.clear();
+        for (const auto &section : this->sections_)
         {
-            // cut off at the bottom, it shouldn't scroll
-            height = 1;
+            const auto top =
+                this->tops_.empty() ? 0 : height + this->px(SECTION_GAP);
+            this->tops_.push_back(top);
+            height = top + this->titleHeight() +
+                     (section.badges.empty()
+                          ? this->px(28)
+                          : this->tileRect(
+                                    static_cast<int>(section.badges.size()) - 1,
+                                    0)
+                                    .bottom() +
+                                1);
         }
-        else if (section != nullptr)
-        {
-            height = section->badges.empty()
-                         ? this->titleHeight() + this->px(32)
-                         : this->tileRect(
-                                   static_cast<int>(section->badges.size()) - 1,
-                                   this->titleHeight())
-                                   .bottom() +
-                               1 + this->px(LOGICAL_MARGIN);
-        }
+        height = this->loading_ ? 1 : height + this->px(LOGICAL_MARGIN);
         if (this->minimumHeight() != height)
         {
             this->setMinimumHeight(height);
@@ -538,7 +542,7 @@ private:
     }
 
     std::vector<Section> sections_;
-    size_t shown_ = 0;
+    std::vector<int> tops_;
     bool loading_ = false;
     bool seeThrough_ = false;
     QColor textColor_;
@@ -674,6 +678,27 @@ UserBadgesView::UserBadgesView(QWidget *parent)
     this->scrollArea_->setWidget(this->grid_);
     layout->addWidget(this->scrollArea_, 1);
 
+    // which section they scrolled to
+    QObject::connect(
+        this->scrollArea_->verticalScrollBar(), &QScrollBar::valueChanged, this,
+        [this](int value) {
+            if (this->jumping_ || !this->loaded_)
+            {
+                return;
+            }
+            size_t at = 0;
+            const auto *bar = this->scrollArea_->verticalScrollBar();
+            for (size_t i = 1; i < this->sectionButtons_.size(); i++)
+            {
+                if (this->grid_->sectionTop(i) <= value + (bar->pageStep() / 4) ||
+                    value == bar->maximum())
+                {
+                    at = i;
+                }
+            }
+            this->setSection(static_cast<BadgeSection>(at));
+        });
+
     QObject::connect(this->retryButton_, &QPushButton::clicked, this, [this] {
         this->load();
     });
@@ -787,7 +812,6 @@ void UserBadgesView::reset()
     this->loaded_ = false;
     this->loading_ = false;
     this->section_ = {};
-    this->grid_->showSection(0);
     this->grid_->setSections({});
     this->updateStatus();
     this->globalBadgeCountChanged.invoke(-1);
@@ -936,10 +960,26 @@ void UserBadgesView::applyProfile(const QByteArray &payload)
 
 void UserBadgesView::showSection(BadgeSection section)
 {
-    this->section_ = section;
-    this->grid_->showSection(static_cast<size_t>(section));
-    this->scrollArea_->verticalScrollBar()->setValue(0);
-    this->updateStatus();
+    // the last ones may not reach the top
+    this->jumping_ = true;
+    this->scrollArea_->widget()->resize(
+        this->scrollArea_->widget()->width(),
+        std::max(this->scrollArea_->viewport()->height(),
+                 this->grid_->minimumHeight()));
+    this->scrollArea_->verticalScrollBar()->setValue(
+        this->grid_->sectionTop(static_cast<size_t>(section)));
+    this->jumping_ = false;
+    this->setSection(section);
+}
+
+void UserBadgesView::setSection(BadgeSection section)
+{
+    if (this->section_ != section)
+    {
+        this->section_ = section;
+        this->updateStatus();
+        this->sectionChanged.invoke();
+    }
 }
 
 BadgeSection UserBadgesView::section() const
@@ -976,7 +1016,8 @@ void UserBadgesView::updateStatus()
                  : QStringLiteral("Badges are unavailable for this user"));
     this->statusLabel_->setVisible(failed || !hasLogin || !this->compact_);
 
-    static const std::array<QString, 3> names{"Twitch", "BadgeHQ", "3rd party"};
+    static const std::array<QString, 3> names{"Twitch badges", "BadgeHQ badges",
+                                              "3rd party badges"};
     const auto counts = this->counts();
     for (size_t i = 0; i < this->sectionButtons_.size(); i++)
     {

@@ -25,6 +25,9 @@ class Paint;
 class TooltipWidget;
 enum class BadgeSection : uint8_t;
 
+/// A paint from someone's BadgeHQ profile, null if there's nothing to draw
+std::shared_ptr<Paint> badgeHQPaint(const QJsonObject &json);
+
 /// How someone looks in chat with their badges and painted name, their place
 /// on the leaderboard, a button to their profile and one for each kind of
 /// badge they have.

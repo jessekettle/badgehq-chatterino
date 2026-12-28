@@ -1677,6 +1677,17 @@ MoltorinoPage::MoltorinoPage()
         ->conditionallyEnabledBy(s.showEmoteTabCarousel)
         ->addTo(*view);
 
+    SettingWidget::checkbox("Include Potat commands in suggestions",
+                            s.includePotatCommands)
+        ->setTooltip("Suggest Potat # commands after you type #.")
+        ->addTo(*view);
+
+    SettingWidget::checkbox("Show Potat command aliases",
+                            s.showPotatCommandAliases)
+        ->setTooltip("Include shortcuts such as #ga in Potat suggestions.")
+        ->conditionallyEnabledBy(s.includePotatCommands)
+        ->addTo(*view);
+
     SettingWidget::checkbox("Hide unavailable moderator commands",
                             s.hideUnavailableModCommands)
         ->setTooltip(
@@ -2377,6 +2388,11 @@ MoltorinoPage::MoltorinoPage()
                             actionPlacements)
         ->setTooltip("Show every badge a user owns, loaded from their "
                      "BadgeHQ profile when you open it.")
+        ->addTo(*view);
+    SettingWidget::dropdown("Paints", s.usercardPaintsActionPlacement,
+                            actionPlacements)
+        ->setTooltip("Show every 7TV and JilTV paint a user has, loaded from "
+                     "their BadgeHQ profile.")
         ->addTo(*view);
     SettingWidget::dropdown("7TV profile", s.usercardSevenTVActionPlacement,
                             actionPlacements)

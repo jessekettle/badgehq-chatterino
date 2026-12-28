@@ -705,6 +705,8 @@ Settings::Settings(const Modes &modes, const Args &args,
                                      nullptr, QStringLiteral("bar"));
     configureUsercardActionPlacement(this->usercardBadgesActionPlacement,
                                      nullptr, QStringLiteral("bar"));
+    configureUsercardActionPlacement(this->usercardPaintsActionPlacement,
+                                     nullptr, QStringLiteral("bar"));
     configureUsercardActionPlacement(this->usercardSevenTVActionPlacement,
                                      &this->showSevenTVUsercardButton,
                                      QStringLiteral("bar"));

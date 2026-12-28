@@ -148,17 +148,12 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         ->setTooltip("When off, Enter always sends your message. Tab still "
                      "picks, and so does Enter after using the arrow keys.")
         ->addTo(layout);
-    SettingWidget::checkbox("Suggest PotatBotat commands after #",
-                            s.includePotatCommands)
-        ->addKeywords({"potat", "commands"})
-        ->addTo(layout);
-    SettingWidget::checkbox("Include PotatBotat shortcuts such as #ga",
-                            s.showPotatCommandAliases)
-        ->conditionallyEnabledBy(s.includePotatCommands)
-        ->addTo(layout);
 
     layout.addTitle("Vanity");
-    SettingWidget::checkbox("BadgeHQ tab in /vanity", s.badgehqVanityTab)
+    SettingWidget::checkbox("Moltorino in /vanity", s.moltorinoVanity)
+        ->addKeywords({"moltorino", "vanity"})
+        ->setTooltip("The Moltorino badge tab, and sending your badge order "
+                     "to Moltorino. BadgeHQ keeps your order either way.")
         ->addTo(layout);
 
     layout.addTitle("Animations");

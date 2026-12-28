@@ -20,7 +20,7 @@ class UserBadgesGrid;
 /// The sections of a profile on BadgeHQ
 enum class BadgeSection : uint8_t { Twitch, BadgeHQ, ThirdParty };
 
-/// Shows every badge a Twitch user owns, one section at a time.
+/// Shows every badge a Twitch user owns, in the sections of their profile.
 ///
 /// The collection comes from the user's public BadgeHQ profile. Nothing is
 /// requested until the view is activated or prefetch() is called (the
@@ -40,6 +40,7 @@ public:
     void refreshStyle(float scale);
     void openProfile() const;
 
+    /// Scrolls to it
     void showSection(BadgeSection section);
     BadgeSection section() const;
     /// How many badges each section has
@@ -55,10 +56,14 @@ public:
     /// It's being fetched, or couldn't be
     pajlada::Signals::Signal<bool> loadingChanged;
 
+    /// Another section was scrolled to
+    pajlada::Signals::NoArgSignal sectionChanged;
+
     /// Lets the card behind this show through.
     void setSeeThrough(bool seeThrough);
 
 private:
+    void setSection(BadgeSection section);
     void reset();
     void load();
     void applyProfile(const QByteArray &payload);
@@ -68,6 +73,7 @@ private:
     QString error_;
     uint64_t generation_{};
     BadgeSection section_{};
+    bool jumping_ = false;
     bool compact_{};
     bool activated_{};
     bool loaded_{};

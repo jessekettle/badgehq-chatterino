@@ -82,6 +82,7 @@
 #include "widgets/dialogs/ModeratorCommentsView.hpp"
 #include "widgets/dialogs/UserLogsView.hpp"
 #include "widgets/dialogs/UserBadgesView.hpp"
+#include "widgets/dialogs/UserPaintsView.hpp"
 #include "widgets/dialogs/UserRolesView.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/Line.hpp"
@@ -2204,6 +2205,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
 
         auto vbox = head.emplace<QVBoxLayout>();
         vbox->setAlignment(Qt::AlignTop);
+        this->ui_.infoLayout = vbox.getElement();
         {
             // items on the right
             {
@@ -2506,8 +2508,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
             this->showActivityPage(ActivityPage::Messages);
             return;
         }
-        this->ui_.badgesView->showSection(section);
+        // it needs its final size to scroll
         this->showActivityPage(ActivityPage::Badges);
+        this->getLayoutContainer()->layout()->activate();
+        this->ui_.badgesView->showSection(section);
+        this->ui_.badgehqLook->setOpenSection(section);
     };
     look->onProfileClicked = [this] {
         this->ui_.badgesView->openProfile();
@@ -2549,6 +2554,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         badges->enableRichText();
         badges->setToolTip("View badge collection");
         badges->hide();
+        auto paints = user.emplace<LabelButton>("Paints", this)
+                          .assign(&this->ui_.paintsLabel);
+        paints->enableRichText();
+        paints->setToolTip("View paint collection");
+        paints->hide();
         auto notesAction = user.emplace<LabelButton>("Notes", this)
                                .assign(&this->ui_.notesActionLabel);
         notesAction->hide();
@@ -2614,6 +2624,9 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                          openBadges);
         this->registerMnemonicButton(this->ui_.badgesLabel, Qt::Key_B,
                                      openBadges);
+        QObject::connect(paints.getElement(), &Button::leftClicked, [this] {
+            this->toggleUserPaints();
+        });
 
         QObject::connect(notesAction.getElement(), &Button::leftClicked, this,
                          [this] { this->openUserNotes(); });
@@ -2814,13 +2827,25 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     std::ignore = this->ui_.badgesView->profileChanged.connect(
         [this](const QJsonObject &profile) {
             this->applyBadgeHQProfile(profile);
+            this->ui_.paintsView->setProfile(profile);
         });
     std::ignore = this->ui_.badgesView->loadingChanged.connect(
         [this](bool loading) {
             this->showBadgeHQLoading(loading);
+            this->ui_.paintsView->setLoading(loading);
         });
+    std::ignore = this->ui_.badgesView->sectionChanged.connect([this] {
+        if (this->ui_.activityStack->currentWidget() == this->ui_.badgesView)
+        {
+            this->ui_.badgehqLook->setOpenSection(
+                this->ui_.badgesView->section());
+        }
+    });
     this->refreshBadgeCountStyle();
     activityStack->addWidget(this->ui_.badgesView);
+    this->ui_.paintsView = new UserPaintsView(activityStack);
+    this->ui_.paintsView->refreshStyle(this->scale());
+    activityStack->addWidget(this->ui_.paintsView);
     activityStack->setCurrentWidget(messagesPage);
     layout->addWidget(activityStack);
 
@@ -3054,6 +3079,8 @@ void UserInfoPopup::themeChangedEvent()
     this->ui_.logsView->refreshStyle(this->scale());
     this->ui_.rolesView->refreshStyle(this->scale());
     this->ui_.badgesView->refreshStyle(this->scale());
+    this->ui_.paintsView->refreshStyle(this->scale());
+    this->ui_.infoLayout->setSpacing(qRound(1 * this->scale()));
     this->refreshBadgeCountStyle();
     this->refreshCardStyle();
 }
@@ -3061,7 +3088,7 @@ void UserInfoPopup::themeChangedEvent()
 bool UserInfoPopup::isBadgeHQCard() const
 {
     return getSettings()->badgehqUsercards &&
-           this->userBadgesActionAvailable();
+           this->hasBadgeHQProfile();
 }
 
 float UserInfoPopup::desiredScale() const
@@ -3161,6 +3188,7 @@ void UserInfoPopup::refreshCardStyle()
         messages->updateColorTheme();
         messages->setTransparentBackground(ours);
         this->ui_.badgesView->setSeeThrough(ours);
+        this->ui_.paintsView->setSeeThrough(ours);
     }
 
     const auto margin = qRound(this->cardRect().left());
@@ -3299,19 +3327,18 @@ void UserInfoPopup::paintEvent(QPaintEvent *event)
         painter.setOpacity(1);
     }
 
-    // darker under the actions and messages
-    const auto from = [&](const QWidget *widget) {
-        return static_cast<qreal>(widget->mapTo(this, QPoint{}).y());
-    };
-    const auto actions = from(this->ui_.actionRow);
-    const auto messages = from(this->ui_.activityStack);
-    const bool light = getTheme()->isLightTheme();
-    painter.fillRect(QRectF(card.left(), actions, card.width(),
-                            messages - actions),
-                     QColor(10, 9, 14, light ? 13 : 115));
-    painter.fillRect(QRectF(card.left(), messages, card.width(),
-                            card.bottom() - messages),
-                     QColor(10, 9, 14, light ? 8 : 89));
+    // darker under the actions and messages, without an edge
+    const auto actions = static_cast<qreal>(
+        this->ui_.actionRow->mapTo(this, QPoint{}).y());
+    const QColor shade(10, 9, 14, getTheme()->isLightTheme() ? 10 : 97);
+    auto none = shade;
+    none.setAlpha(0);
+    const auto from = std::max(card.top(), actions - (110 * this->scale()));
+    QLinearGradient under(0, from, 0, actions);
+    under.setColorAt(0, none);
+    under.setColorAt(1, shade);
+    painter.fillRect(
+        QRectF(card.left(), from, card.width(), card.bottom() - from), under);
 }
 
 void UserInfoPopup::drawCardEdge(QPainter &painter)
@@ -3627,6 +3654,11 @@ void UserInfoPopup::installEvents()
         },
         this->signalHolder_);
     getSettings()->usercardBadgesActionPlacement.connect(
+        [this](const QString &) {
+            this->updateUserBadgesContext();
+        },
+        this->signalHolder_);
+    getSettings()->usercardPaintsActionPlacement.connect(
         [this](const QString &) {
             this->updateUserBadgesContext();
         },
@@ -4235,10 +4267,25 @@ bool UserInfoPopup::userRolesActionAvailable() const
            !this->isTikTok_ && !this->isKick_;
 }
 
+bool UserInfoPopup::hasBadgeHQProfile() const
+{
+    return !this->isYouTube_ && !this->isTikTok_ && !this->isKick_ &&
+           (this->userBadgesActionAvailable() ||
+            this->userPaintsActionAvailable());
+}
+
 bool UserInfoPopup::userBadgesActionAvailable() const
 {
     const auto placement = usercardActionPlacement(
         getSettings()->usercardBadgesActionPlacement.getValue());
+    return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
+           !this->isTikTok_ && !this->isKick_;
+}
+
+bool UserInfoPopup::userPaintsActionAvailable() const
+{
+    const auto placement = usercardActionPlacement(
+        getSettings()->usercardPaintsActionPlacement.getValue());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
            !this->isTikTok_ && !this->isKick_;
 }
@@ -4273,6 +4320,14 @@ void UserInfoPopup::toggleUserBadges()
                                    this->ui_.badgesView
                                ? ActivityPage::Messages
                                : ActivityPage::Badges);
+}
+
+void UserInfoPopup::toggleUserPaints()
+{
+    this->showActivityPage(this->ui_.activityStack->currentWidget() ==
+                                   this->ui_.paintsView
+                               ? ActivityPage::Messages
+                               : ActivityPage::Paints);
 }
 
 void UserInfoPopup::openSevenTVUser()
@@ -4566,10 +4621,17 @@ void UserInfoPopup::updateUserBadgesContext()
         getSettings()->usercardBadgesActionPlacement.getValue());
     this->ui_.badgesLabel->setVisible(
         available && placement == UsercardActionPlacement::Bar);
-    this->ui_.badgesView->setContext(available ? this->userName_ : QString{});
+    const bool paints = this->userPaintsActionAvailable();
+    this->ui_.paintsLabel->setVisible(
+        paints &&
+        usercardActionPlacement(
+            getSettings()->usercardPaintsActionPlacement.getValue()) ==
+            UsercardActionPlacement::Bar);
+    const bool profile = this->hasBadgeHQProfile();
+    this->ui_.badgesView->setContext(profile ? this->userName_ : QString{});
     // The global badge count under the chatter count needs the BadgeHQ
     // profile, so it's only fetched while BadgeHQ badges are turned on.
-    if (available && (getSettings()->showBadgesBadgeHQ ||
+    if (profile && (getSettings()->showBadgesBadgeHQ ||
                       getSettings()->badgehqUsercards))
     {
         this->ui_.badgesView->prefetch();
@@ -4580,6 +4642,11 @@ void UserInfoPopup::updateUserBadgesContext()
     }
     if (!available && this->ui_.activityStack->currentWidget() ==
                           this->ui_.badgesView)
+    {
+        this->showActivityPage(ActivityPage::Messages);
+    }
+    if (!paints &&
+        this->ui_.activityStack->currentWidget() == this->ui_.paintsView)
     {
         this->showActivityPage(ActivityPage::Messages);
     }
@@ -4697,6 +4764,10 @@ void UserInfoPopup::showActivityPage(ActivityPage page)
     {
         page = ActivityPage::Messages;
     }
+    if (page == ActivityPage::Paints && !this->userPaintsActionAvailable())
+    {
+        page = ActivityPage::Messages;
+    }
 
     QWidget *widget = this->ui_.messagesPage;
     if (page == ActivityPage::Comments)
@@ -4715,6 +4786,10 @@ void UserInfoPopup::showActivityPage(ActivityPage page)
     {
         widget = this->ui_.badgesView;
     }
+    else if (page == ActivityPage::Paints)
+    {
+        widget = this->ui_.paintsView;
+    }
     this->ui_.activityStack->setCurrentWidget(widget);
 
     const bool commentsShown = page == ActivityPage::Comments;
@@ -4731,14 +4806,18 @@ void UserInfoPopup::showActivityPage(ActivityPage page)
     this->ui_.rolesLabel->setText(rolesShown ? "Messages" : "Roles");
     this->ui_.rolesLabel->setToolTip(
         rolesShown ? "Return to recent messages" : "View roles and channels");
+    const bool paintsShown = page == ActivityPage::Paints;
     this->ui_.badgesLabel->setText(badgesShown ? "<u>Badges</u>" : "Badges");
+    this->ui_.paintsLabel->setText(paintsShown ? "<u>Paints</u>" : "Paints");
+    this->ui_.paintsLabel->setToolTip(
+        paintsShown ? "Return to recent messages" : "View paint collection");
     this->ui_.badgehqLook->setOpenSection(
         badgesShown ? std::optional(this->ui_.badgesView->section())
                     : std::nullopt);
 
-    // Give the Badges page more room by growing the card downwards, and put
+    // Give the Badges and Paints pages more room by growing the card downwards, and put
     // it back afterwards unless the card was resized in the meantime.
-    if (badgesShown)
+    if (badgesShown || paintsShown)
     {
         const int wanted = qRound(LOGICAL_BADGES_PAGE_HEIGHT * this->scale());
         const int have = this->ui_.activityStack->height();
@@ -4785,7 +4864,7 @@ void UserInfoPopup::showActivityPage(ActivityPage page)
     {
         this->ui_.rolesView->deactivate();
     }
-    if (badgesShown)
+    if (badgesShown || paintsShown)
     {
         this->ui_.badgesView->activate();
     }
@@ -7962,6 +8041,15 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
     {
         addPageAction("Ba&dges", this->ui_.badgesView, [this] {
             this->toggleUserBadges();
+        });
+    }
+    if (usercardActionPlacement(
+            getSettings()->usercardPaintsActionPlacement.getValue()) ==
+            UsercardActionPlacement::Menu &&
+        this->userPaintsActionAvailable())
+    {
+        addPageAction("&Paints", this->ui_.paintsView, [this] {
+            this->toggleUserPaints();
         });
     }
     if (usercardActionPlacement(

@@ -43,6 +43,8 @@ class QPushButton;
 class QStackedWidget;
 class QWidget;
 
+class QVBoxLayout;
+
 namespace chatterino {
 
 class Channel;
@@ -68,6 +70,7 @@ class ModeratorCommentsView;
 class BadgeHQLookView;
 class CardEdge;
 class UserBadgesView;
+class UserPaintsView;
 class UserLogsView;
 class UserRolesView;
 class UsercardBanner;
@@ -142,10 +145,14 @@ private:
     bool userLogsActionAvailable() const;
     bool userRolesActionAvailable() const;
     bool userBadgesActionAvailable() const;
+    bool userPaintsActionAvailable() const;
+    /// Badges and paints both come from their BadgeHQ profile
+    bool hasBadgeHQProfile() const;
     void toggleModeratorComments();
     void toggleUserLogs();
     void toggleUserRoles();
     void toggleUserBadges();
+    void toggleUserPaints();
     void openSevenTVUser();
     void refreshUsercardActionPlacements();
     /// Their BadgeHQ look: badges and painted name, and their own card style
@@ -172,6 +179,7 @@ private:
         Logs,
         Roles,
         Badges,
+        Paints,
     };
     void showActivityPage(ActivityPage page);
     void updateUsercardMessagesVisibility();
@@ -406,6 +414,8 @@ private:
         UserLogsView *logsView = nullptr;
         UserRolesView *rolesView = nullptr;
         UserBadgesView *badgesView = nullptr;
+        UserPaintsView *paintsView = nullptr;
+        QVBoxLayout *infoLayout = nullptr;
         BadgeHQLookView *badgehqLook = nullptr;
         CardEdge *cardEdge = nullptr;
         CardEdge *avatarFrame = nullptr;
@@ -417,6 +427,7 @@ private:
         LabelButton *sevenTVUserLabel = nullptr;
         LabelButton *rolesLabel = nullptr;
         LabelButton *badgesLabel = nullptr;
+        LabelButton *paintsLabel = nullptr;
         LabelButton *notesActionLabel = nullptr;
         LabelButton *blockActionLabel = nullptr;
         LabelButton *hideActionLabel = nullptr;

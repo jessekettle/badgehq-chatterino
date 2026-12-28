@@ -2001,9 +2001,8 @@ void VanityDialog::buildUi()
     this->tabs_->setTabToolTip(3, QStringLiteral("7TV badge"));
     this->tabs_->setTabToolTip(4, QStringLiteral("7TV paint"));
     this->tabs_->setTabToolTip(5, QStringLiteral("BadgeHQ badges"));
-    this->tabs_->setTabVisible(this->tabs_->indexOf(this->badgeHQPage_),
-                               getSettings()->badgehqVanityTab);
     this->tabs_->setTabToolTip(6, QStringLiteral("Moltorino badge"));
+    this->tabs_->setTabVisible(6, getSettings()->moltorinoVanity);
     this->tabs_->setTabToolTip(7, QStringLiteral("Reorder or disable your badges"));
     this->mainLayout_->addWidget(this->tabs_, 1);
     QObject::connect(this->tabs_, &QTabWidget::currentChanged, this,
@@ -2483,18 +2482,20 @@ QWidget *VanityDialog::buildLayoutTab()
     layout->addWidget(scroll, 1);
 
     // people on Moltorino get the order from there
-    auto *stateRow = new QHBoxLayout;
+    auto *state = new QWidget(page);
+    state->setVisible(getSettings()->moltorinoVanity);
+    auto *stateRow = new QHBoxLayout(state);
     stateRow->setContentsMargins(0, 0, 0, 0);
-    this->layoutHintLabel_ = new QLabel(page);
+    this->layoutHintLabel_ = new QLabel(state);
     this->layoutHintLabel_->setObjectName(QStringLiteral("VanityHint"));
     stateRow->addWidget(this->layoutHintLabel_, 1);
     this->layoutRetryButton_ =
-        new QPushButton(QStringLiteral("Try again"), page);
+        new QPushButton(QStringLiteral("Try again"), state);
     this->layoutRetryButton_->hide();
     QObject::connect(this->layoutRetryButton_, &QPushButton::clicked, this,
                      &VanityDialog::retryLayoutSync);
     stateRow->addWidget(this->layoutRetryButton_);
-    layout->addLayout(stateRow);
+    layout->addWidget(state);
     return page;
 }
 
@@ -4729,7 +4730,7 @@ void VanityDialog::refreshMoltorinoBadgeAvailability()
     {
         return;
     }
-    this->tabs_->setTabVisible(index, true);
+    this->tabs_->setTabVisible(index, getSettings()->moltorinoVanity);
     this->syncEffectiveMoltorinoSelection();
 }
 
@@ -5808,6 +5809,11 @@ void VanityDialog::saveLayout(bool forceOnlineSync)
     this->originalLayout_ = layout;
     this->workingLayout_ = layout;
     this->layoutTouched_ = false;
+    if (!getSettings()->moltorinoVanity)
+    {
+        this->finishSave();
+        return;
+    }
     this->layoutNeedsSync_ = true;
 
     QJsonArray order;

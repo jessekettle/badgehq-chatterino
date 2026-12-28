@@ -417,7 +417,7 @@ public:
     IntSetting badgehqUsercardSize = {"/badgehq/usercardSize", 100};
     BoolSetting badgehqFadeUsercards = {"/badgehq/fadeUsercards", true};
     BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};
-    BoolSetting badgehqVanityTab = {"/badgehq/vanityTab", true};
+    BoolSetting moltorinoVanity = {"/badgehq/moltorinoVanity", true};
     BoolSetting badgehqEnterPicks = {"/badgehq/enterPicksSuggestion", false};
     BoolSetting badgehqShowNews = {"/badgehq/showNews", true};
     QStringSetting badgehqSeenNews = {"/badgehq/seenNews", ""};
@@ -1021,6 +1021,8 @@ public:
     QStringSetting usercardRolesActionPlacement = {"/usercard/actions/roles",
                                                    "bar"};
     QStringSetting usercardBadgesActionPlacement = {"/usercard/actions/badges",
+                                                    "bar"};
+    QStringSetting usercardPaintsActionPlacement = {"/usercard/actions/paints",
                                                     "bar"};
     QStringSetting usercardSevenTVActionPlacement = {
         "/usercard/actions/seventv", "bar"};
