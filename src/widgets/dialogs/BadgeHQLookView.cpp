@@ -595,6 +595,12 @@ void BadgeHQLookView::relayout()
         QRect(x, y + ((badge - nameHeight) / 2),
               std::min(nameWidth, std::max(1, right - x)), nameHeight);
     y += badge + this->px(10);
+    // a second row opens up along with the fade
+    const auto below = this->px(8) + this->px(44) + this->px(10);
+    if (this->shown_ < 1 && !this->loading_)
+    {
+        y -= qRound((y + below - this->heightFrom_) * (1 - this->shown_));
+    }
     this->panel_ = QRect(margin, this->px(2), width - (2 * margin),
                          y - this->px(2));
 
@@ -634,15 +640,9 @@ void BadgeHQLookView::relayout()
     }
     y += tall + this->px(10);
 
-    // grows along with the fade
-    const auto height =
-        this->shown_ < 1 && !this->loading_
-            ? qRound(this->heightFrom_ +
-                     ((y - this->heightFrom_) * this->shown_))
-            : y;
-    if (this->minimumHeight() != height || this->maximumHeight() != height)
+    if (this->minimumHeight() != y || this->maximumHeight() != y)
     {
-        this->setFixedHeight(height);
+        this->setFixedHeight(y);
     }
     this->update();
 }
@@ -672,7 +672,12 @@ void BadgeHQLookView::paintEvent(QPaintEvent * /*event*/)
     if (!this->loading_)
     {
         painter.setOpacity(this->shown_);
+        if (this->shown_ < 1)
+        {
+            painter.setClipRect(this->panel_);
+        }
         this->paintLook(painter);
+        painter.setClipping(false);
     }
     painter.setOpacity(1);
     this->paintButtons(painter);

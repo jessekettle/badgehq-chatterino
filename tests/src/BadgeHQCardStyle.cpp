@@ -65,6 +65,21 @@ TEST(BadgeHQCardStyle, sceneAnimations)
     EXPECT_EQ(image.pixelColor(52, 2), QColor(Qt::blue));
 }
 
+TEST(BadgeHQCardStyle, sceneKeepsItsOwnHeight)
+{
+    for (const int height : {72, 101, 144})
+    {
+        auto scene = CardScene::parse(
+            QString(R"(<svg viewBox="0 0 72 %1"><rect x="0" y="0" width="72" height="%1" fill="#ff0000"/></svg>)")
+                .arg(height)
+                .toUtf8());
+        ASSERT_TRUE(scene);
+        const auto &image = scene->render(0);
+        EXPECT_EQ(image.size(), QSize(72, height));
+        EXPECT_EQ(image.pixelColor(36, height - 1), QColor(Qt::red));
+    }
+}
+
 TEST(BadgeHQCardStyle, sceneSlidesInFromOutside)
 {
     auto scene = CardScene::parse(

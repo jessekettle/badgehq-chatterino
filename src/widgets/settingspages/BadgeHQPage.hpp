@@ -26,6 +26,7 @@ private:
     /// Adds a checkbox for every source that doesn't have one yet
     void addSources();
     void addSource(const QString &id, const QString &name);
+    void addStreamNookMember();
     void updateAllSources();
     void setAllSources(bool on);
 
@@ -33,6 +34,7 @@ private:
     QVBoxLayout *sources_{};
     QCheckBox *allSources_{};
     QSet<QString> added_;
+    bool hasStreamNookMember_ = false;
 };
 
 }  // namespace chatterino

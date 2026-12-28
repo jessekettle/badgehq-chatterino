@@ -11,9 +11,12 @@
 - Minor: Added a Paints tab to usercards with every 7TV and JilTV paint the person has.
 - Minor: The Badges tab on usercards now lists Twitch, BadgeHQ and 3rd party badges together.
 - Minor: Usercards are more compact, and the leaderboard place and BadgeHQ button moved next to the badge buttons.
+- Minor: Added logos to the list of badges in settings.
 - Minor: Added a switch that turns Moltorino off in `/vanity`.
 - Minor: PotatBotat commands are no longer suggested after `#`, unless you turn them on.
 - Bugfix: Fixed Enter picking an emote or name instead of sending your message.
 - Bugfix: Fixed alternating row colours showing while the setting was off.
 - Bugfix: Fixed several sections staying highlighted in the settings menu.
 - Bugfix: Fixed a dark bar across usercards.
+- Bugfix: Fixed the settings cog sitting off centre.
+- Bugfix: Fixed some backdrops stopping short of the bottom of a usercard.

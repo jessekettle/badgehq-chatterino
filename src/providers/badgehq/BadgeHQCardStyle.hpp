@@ -113,6 +113,8 @@ private:
     std::unique_ptr<Node> root_;
     QImage image_;
     int zoom_ = 1;
+    /// the art comes in a few shapes
+    int height_ = HEIGHT;
     bool washed_ = true;
 };
 

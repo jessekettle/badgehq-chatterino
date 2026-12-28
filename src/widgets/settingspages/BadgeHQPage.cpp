@@ -10,11 +10,39 @@
 #include <QCheckBox>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QPixmap>
 #include <QSignalBlocker>
 #include <QStringList>
 #include <QVBoxLayout>
 
 #include <algorithm>
+
+namespace {
+
+using namespace chatterino;
+
+void addLogo(SettingWidget *row, const QString &id)
+{
+    constexpr int size = 20;
+    QPixmap logo(QString(":/badgehq/sources/%1.png").arg(id));
+    if (logo.isNull())
+    {
+        // a source newer than this build, its name still lines up
+        logo = QPixmap(size, size);
+        logo.fill(Qt::transparent);
+    }
+    if (auto *box = row->findChild<QCheckBox *>())
+    {
+        QIcon icon(logo);
+        // still in colour while the switch is greyed out
+        icon.addPixmap(logo, QIcon::Disabled);
+        box->setIcon(icon);
+        box->setIconSize({size, size});
+    }
+}
+
+}  // namespace
 
 namespace chatterino {
 
@@ -55,7 +83,8 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
     this->sources_ = new QVBoxLayout(box);
     this->sources_->setContentsMargins(0, 0, 0, 0);
 
-    QStringList keywords{"badges", "sources", "homies supporter"};
+    QStringList keywords{"badges", "sources", "homies supporter",
+                         "streamnook member"};
     if (const auto *badges = getApp()->getBadgeHQBadges())
     {
         const auto snapshot = badges->snapshot();
@@ -84,11 +113,6 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
             this->addSources();
         });
     }
-
-    SettingWidget::checkbox("StreamNook Member", s.badgehqStreamNookMember)
-        ->conditionallyEnabledBy(s.badgehqChatBadges)
-        ->setTooltip("The badge every StreamNook user gets")
-        ->addTo(layout);
 
     layout.addTitle("Badge looks");
     SettingWidget::checkbox("Animate 7TV badges", s.animateSevenTVBadges)
@@ -196,6 +220,10 @@ void BadgeHQPage::addSources()
         {
             this->addSource("homies-sup", "Homies Supporter");
         }
+        if (source.id == u"streamnook")
+        {
+            this->addStreamNookMember();
+        }
     }
     this->updateAllSources();
 }
@@ -207,12 +235,29 @@ void BadgeHQPage::addSource(const QString &id, const QString &name)
         return;
     }
     this->added_.insert(id);
-    SettingWidget::customCheckbox(name, BadgeHQBadges::isSourceOn(id),
-                                  [this, id](bool on) {
-                                      BadgeHQBadges::setSourceOn(id, on);
-                                      this->updateAllSources();
-                                  })
-        ->addToLayout(this->sources_);
+    auto *row = SettingWidget::customCheckbox(
+        name, BadgeHQBadges::isSourceOn(id), [this, id](bool on) {
+            BadgeHQBadges::setSourceOn(id, on);
+            this->updateAllSources();
+        });
+    addLogo(row, id);
+    row->addToLayout(this->sources_);
+}
+
+void BadgeHQPage::addStreamNookMember()
+{
+    if (this->hasStreamNookMember_)
+    {
+        return;
+    }
+    this->hasStreamNookMember_ = true;
+    auto &s = *getSettings();
+    auto *row =
+        SettingWidget::checkbox("StreamNook Member", s.badgehqStreamNookMember)
+            ->conditionallyEnabledBy(s.badgehqChatBadges)
+            ->setTooltip("The badge every StreamNook user gets");
+    addLogo(row, "streamnook");
+    row->addToLayout(this->sources_);
 }
 
 void BadgeHQPage::updateAllSources()

@@ -427,6 +427,7 @@ std::unique_ptr<CardScene> CardScene::parse(const QByteArray &svg)
     // whole pixels can be drawn at 1x, the rest needs more room
     bool fine = false;
 
+    int height = HEIGHT;
     Node root;
     std::vector<Node> open;
     const auto parent = [&]() -> Node & {
@@ -477,7 +478,15 @@ std::unique_ptr<CardScene> CardScene::parse(const QByteArray &svg)
             return number(attributes.value(QLatin1String(key)), fallback);
         };
 
-        if (name == u"radialGradient")
+        if (name == u"svg")
+        {
+            const auto box = attributes.value("viewBox").toString().split(u' ');
+            if (box.size() == 4 && box[3].toInt() > 0)
+            {
+                height = box[3].toInt();
+            }
+        }
+        else if (name == u"radialGradient")
         {
             definition = attributes.value("id").toString();
             gradient = QRadialGradient(value("cx", 0.5), value("cy", 0.5),
@@ -566,6 +575,7 @@ std::unique_ptr<CardScene> CardScene::parse(const QByteArray &svg)
     // private constructor
     std::unique_ptr<CardScene> scene(new CardScene);
     scene->zoom_ = fine ? 4 : 1;
+    scene->height_ = height;
     root.settle();
     root.flatten(scene->zoom_, QBrush(Qt::black));
     scene->root_ = std::make_unique<Node>(std::move(root));
@@ -590,7 +600,7 @@ const QImage &CardScene::render(double secs)
     }
     if (this->image_.isNull())
     {
-        this->image_ = QImage(WIDTH * this->zoom_, HEIGHT * this->zoom_,
+        this->image_ = QImage(WIDTH * this->zoom_, this->height_ * this->zoom_,
                               QImage::Format_ARGB32_Premultiplied);
     }
     this->image_.fill(Qt::black);

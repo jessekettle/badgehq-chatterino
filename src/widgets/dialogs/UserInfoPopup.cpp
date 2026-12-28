@@ -1009,6 +1009,9 @@ LabelType *addCopyableLabel(LayoutCreator<QHBoxLayout> box,
     return label.getElement();
 };
 
+/// Takes the empty space above the text, so the lines sit close
+constexpr int DETAIL_TRIM = -4;
+
 void createUsercardStatusRow(LayoutCreator<QVBoxLayout> &vbox,
                              QWidget **rowOut, QLabel **iconOut,
                              Label **labelOut)
@@ -1024,7 +1027,7 @@ void createUsercardStatusRow(LayoutCreator<QVBoxLayout> &vbox,
     layout->addWidget(icon, 0, Qt::AlignVCenter);
 
     auto *label = new Label("");
-    label->setPadding({});
+    label->setPadding({0, DETAIL_TRIM, 0, 0});
     layout->addWidget(label, 0, Qt::AlignVCenter);
     layout->addStretch(1);
 
@@ -1047,10 +1050,10 @@ void createUsercardColorRow(LayoutCreator<QVBoxLayout> &vbox, QWidget **rowOut,
     auto *swatch = new QFrame(row);
     swatch->setObjectName("UsercardColorSwatch");
     swatch->setAttribute(Qt::WA_TransparentForMouseEvents);
-    layout->addWidget(swatch, 0, Qt::AlignVCenter);
+    layout->addWidget(swatch, 0, Qt::AlignTop);
 
     auto *label = new Label("");
-    label->setPadding({});
+    label->setPadding({0, DETAIL_TRIM, 0, 0});
     label->setCursor(Qt::PointingHandCursor);
     label->setToolTip(row->toolTip());
     label->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -2442,6 +2445,16 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
             }
             vbox.emplace<Label>("").assign(&this->ui_.statusLabel);
             vbox.emplace<Label>("").assign(&this->ui_.chatterCountLabel);
+            for (auto *line :
+                 {this->ui_.pronounsLabel, this->ui_.followerCountLabel,
+                  this->ui_.createdDateLabel, this->ui_.lastLiveLabel,
+                  this->ui_.statusLabel, this->ui_.chatterCountLabel})
+            {
+                if (line != nullptr)
+                {
+                    line->setPadding({8, DETAIL_TRIM, 8, 0});
+                }
+            }
             {
                 // "269 global badges": "badges" opens the Badges page, and
                 // the small arrow opens their BadgeHQ profile. Filled in once
@@ -3080,7 +3093,7 @@ void UserInfoPopup::themeChangedEvent()
     this->ui_.rolesView->refreshStyle(this->scale());
     this->ui_.badgesView->refreshStyle(this->scale());
     this->ui_.paintsView->refreshStyle(this->scale());
-    this->ui_.infoLayout->setSpacing(qRound(1 * this->scale()));
+    this->ui_.infoLayout->setSpacing(0);
     this->refreshBadgeCountStyle();
     this->refreshCardStyle();
 }

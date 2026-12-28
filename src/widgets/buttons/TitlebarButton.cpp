@@ -80,9 +80,10 @@ void TitleBarButton::paintContent(QPainter &painter)
             painter.setRenderHint(QPainter::Antialiasing);
 
             painter.save();
-            painter.translate(3, 3);
-
-            auto a = xD / 3;
+            // the cog is drawn 8a wide, whole numbers push it to one side
+            const auto a = this->height() / 10.0;
+            painter.translate((this->width() / 2.0) - (4 * a),
+                              (this->height() / 2.0) - (4 * a));
             QPainterPath path;
 
             path.arcMoveTo(a, a, 6 * a, 6 * a, 0 - (360 / 32.0));
@@ -99,7 +100,7 @@ void TitleBarButton::paintContent(QPainter &painter)
             painter.fillPath(path, color);
 
             painter.setBrush(background);
-            painter.drawEllipse(3 * a, 3 * a, 2 * a, 2 * a);
+            painter.drawEllipse(QRectF(3 * a, 3 * a, 2 * a, 2 * a));
             painter.restore();
             break;
         }
