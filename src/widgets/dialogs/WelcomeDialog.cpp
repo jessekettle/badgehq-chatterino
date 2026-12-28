@@ -10,7 +10,7 @@ WelcomeDialog::WelcomeDialog()
     : BaseWindow({BaseWindow::EnableCustomFrame, BaseWindow::DisableLayoutSave,
                   BaseWindow::CloseOnMinimize})
 {
-    this->setWindowTitle("Chatterino quick setup");
+    this->setWindowTitle("BadgeHQ Chatterino quick setup");
 }
 
 }

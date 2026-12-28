@@ -11,6 +11,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QEvent>
+#include <QInputMethodEvent>
 #include <QLayout>
 #include <QMenu>
 #include <QMimeData>
@@ -18,7 +19,9 @@
 #include <QObject>
 #include <QPainter>
 #include <QRegularExpression>
+#include <QTextBlock>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QtMath>
 
 namespace chatterino {
@@ -60,6 +63,12 @@ ResizingTextEdit::ResizingTextEdit()
         },
         this->connections_);
 
+    getSettings()->animateChatInput.connect(
+        [this](bool enabled) {
+            this->animator_.setEnabled(enabled);
+        },
+        this->connections_);
+
     this->setFocusPolicy(Qt::ClickFocus);
     this->installEventFilter(this);
 }
@@ -72,7 +81,9 @@ ResizingTextEdit::~ResizingTextEdit()
 
 void ResizingTextEdit::paintEvent(QPaintEvent *event)
 {
-    QTextEdit::paintEvent(event);
+    this->animator_.paint(event, [this](QPaintEvent *part) {
+        this->QTextEdit::paintEvent(part);
+    });
     const auto cursor = this->textCursor();
     if (this->ghostText_.isEmpty() || !this->hasFocus() ||
         cursor.hasSelection() ||
@@ -111,6 +122,7 @@ void ResizingTextEdit::changeEvent(QEvent *event)
         // document's default font. Keep them in sync so the live document
         // relayout tracks scale changes correctly.
         this->document()->setDefaultFont(this->font());
+        this->animator_.reset();
         this->invalidateAncestorLayouts();
     }
 }
@@ -362,13 +374,31 @@ void ResizingTextEdit::keyPressEvent(QKeyEvent *event)
 
     if (!event->isAccepted())
     {
-        QTextEdit::keyPressEvent(event);
+        this->animator_.animateEdit(
+            [this, event] {
+                this->QTextEdit::keyPressEvent(event);
+            },
+            true);
     }
+}
+
+void ResizingTextEdit::inputMethodEvent(QInputMethodEvent *event)
+{
+    // Composed text was already visible, so it shouldn't fade in again
+    const auto block = this->textCursor().block();
+    const bool wasComposing = block.layout() != nullptr &&
+                              !block.layout()->preeditAreaText().isEmpty();
+    this->animator_.animateEdit(
+        [this, event] {
+            this->QTextEdit::inputMethodEvent(event);
+        },
+        !wasComposing);
 }
 
 void ResizingTextEdit::focusInEvent(QFocusEvent *event)
 {
     QTextEdit::focusInEvent(event);
+    this->animator_.reset();
 
     if (event->gotFocus())
     {
@@ -379,6 +409,7 @@ void ResizingTextEdit::focusInEvent(QFocusEvent *event)
 void ResizingTextEdit::focusOutEvent(QFocusEvent *event)
 {
     QTextEdit::focusOutEvent(event);
+    this->animator_.reset();
 
     if (event->lostFocus())
     {

@@ -177,10 +177,11 @@ public:
     pajlada::Signals::NoArgSignal updated;
     pajlada::Signals::NoArgSignal availableThemesChanged;
 
-    QStringSetting themeName{"/appearance/theme/name", "Dark"};
+    QStringSetting themeName{"/appearance/theme/name", "BadgeHQ"};
     QStringSetting lightSystemThemeName{"/appearance/theme/lightSystem",
                                         "Light"};
-    QStringSetting darkSystemThemeName{"/appearance/theme/darkSystem", "Dark"};
+    QStringSetting darkSystemThemeName{"/appearance/theme/darkSystem",
+                                       "BadgeHQ"};
 
 private:
     BoolSetting defaultApplied{"/appearance/theme/defaultApplied", false};

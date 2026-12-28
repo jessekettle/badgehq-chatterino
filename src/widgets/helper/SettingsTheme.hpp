@@ -20,13 +20,13 @@ struct SettingsTheme {
 inline const SettingsTheme &settingsTheme()
 {
     static const SettingsTheme value{
-        .background = QColor(QStringLiteral("#0f0e0d")),
-        .surface = QColor(QStringLiteral("#191817")),
-        .raisedSurface = QColor(QStringLiteral("#22211f")),
-        .text = QColor(QStringLiteral("#e8e7e4")),
-        .mutedText = QColor(QStringLiteral("#9c9b97")),
-        .accent = QColor(QStringLiteral("#f3922b")),
-        .selectionSurface = QColor(QStringLiteral("#2f261c")),
+        .background = QColor(QStringLiteral("#0c0b10")),
+        .surface = QColor(QStringLiteral("#1c1829")),
+        .raisedSurface = QColor(QStringLiteral("#262036")),
+        .text = QColor(QStringLiteral("#efedf5")),
+        .mutedText = QColor(QStringLiteral("#a49cb9")),
+        .accent = QColor(QStringLiteral("#a970ff")),
+        .selectionSurface = QColor(QStringLiteral("#241a38")),
         .interfaceFontFamily = QStringLiteral("Gabarito"),
         .interfaceFontSize = 10,
     };

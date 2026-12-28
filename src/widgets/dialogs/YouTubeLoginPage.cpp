@@ -44,7 +44,7 @@ YouTubeLoginPage::YouTubeLoginPage(QWidget *parent)
 
     this->securityLabel_ = new QLabel(
         "Google login opens in your browser. Your password is never shared "
-        "with Moltorino.",
+        "with BadgeHQ Chatterino.",
         this);
     this->securityLabel_->setWordWrap(true);
     layout->addWidget(this->securityLabel_);

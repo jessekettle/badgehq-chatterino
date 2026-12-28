@@ -317,7 +317,7 @@ private:
         layout->setSpacing(8);
 
         auto *description = new QLabel(
-            "Sign in with device login. Moltorino opens Twitch Activate and "
+            "Sign in with device login. BadgeHQ Chatterino opens Twitch Activate and "
             "copies a code for you.",
             tab);
         description->setWordWrap(true);
@@ -641,7 +641,7 @@ private:
         if (!opened)
         {
             box.setInformativeText(
-                "Moltorino could not open Twitch automatically. Open "
+                "BadgeHQ Chatterino could not open Twitch automatically. Open "
                 "https://www.twitch.tv/ yourself, then follow the same steps.");
         }
         box.exec();
@@ -762,7 +762,7 @@ private:
                     box.setWindowTitle("Browser Error");
                     box.setIcon(QMessageBox::Warning);
                     box.setText(
-                        "Moltorino could not open your browser automatically.");
+                        "BadgeHQ Chatterino could not open your browser automatically.");
                     box.setInformativeText(
                         "Please go to " + verificationUri +
                         " and enter the code displayed.");
@@ -876,7 +876,7 @@ private:
         {
             this->devicePollIntervalMs_ += 5000;
             setLabelStatus(this->deviceStatusLabel_,
-                           "Twitch asked Moltorino to poll more slowly. "
+                           "Twitch asked BadgeHQ Chatterino to poll more slowly. "
                            "Still waiting for approval...");
             this->devicePollTimer_->start(this->devicePollIntervalMs_);
             return;
@@ -1396,12 +1396,12 @@ MoltorinoPage::MoltorinoPage()
     SettingWidget::checkbox("Show predictions",
                             s.enablePredictions)
         ->setTooltip(
-            "Show prediction banners and open prediction menus from Moltorino.")
+            "Show prediction banners and open prediction menus from BadgeHQ Chatterino.")
         ->addTo(*view);
 
     SettingWidget::checkbox("Show polls", s.enablePolls)
         ->setTooltip(
-            "Show poll banners and open poll menus from Moltorino.")
+            "Show poll banners and open poll menus from BadgeHQ Chatterino.")
         ->addTo(*view);
 
     addBannerScaleDropdown(
@@ -1711,11 +1711,11 @@ MoltorinoPage::MoltorinoPage()
         ->addTo(*view);
 
     view->addTitle("Translation");
-    view->addDescription("Choose how Moltorino translates messages.");
+    view->addDescription("Choose how BadgeHQ Chatterino translates messages.");
 
     SettingWidget::dropdown("Translation service", s.translationProvider,
                             translationProviderItems())
-        ->setTooltip("Choose the service Moltorino uses for translations.")
+        ->setTooltip("Choose the service BadgeHQ Chatterino uses for translations.")
         ->addTo(*view);
 
     view->addButton("Set up translation", [this] {
@@ -2211,7 +2211,7 @@ MoltorinoPage::MoltorinoPage()
                             recentMessageProviderItems())
         ->setTooltip(
             "Try this service first when loading recent Twitch messages. "
-            "Moltorino tries the other services once if it is unavailable.")
+            "BadgeHQ Chatterino tries the other services once if it is unavailable.")
         ->addTo(*view);
 
     SettingWidget::checkbox("Send activity heartbeats",
@@ -2273,7 +2273,7 @@ MoltorinoPage::MoltorinoPage()
     SettingWidget::checkbox("Run in the background",
                             s.chatAutomationsRunInBackground)
         ->setTooltip(
-            "Keep rules active while Moltorino is minimized or another "
+            "Keep rules active while BadgeHQ Chatterino is minimized or another "
             "app is focused.")
         ->addTo(*view);
 
@@ -2485,14 +2485,14 @@ MoltorinoPage::MoltorinoPage()
     view->addDescription("Choose what happens when you close the main window.");
 
     SettingWidget::checkbox(
-        "Keep Moltorino running after closing the main window",
+        "Keep BadgeHQ Chatterino running after closing the main window",
         s.macosKeepRunningAfterClose)
-        ->setTooltip("Close the window without quitting Moltorino. Open it "
+        ->setTooltip("Close the window without quitting BadgeHQ Chatterino. Open it "
                      "again from the Dock. Command-Q still quits the app.")
         ->addTo(*view);
 #else
     view->addTitle("System tray");
-    view->addDescription("Keep Moltorino running in the system tray after you "
+    view->addDescription("Keep BadgeHQ Chatterino running in the system tray after you "
                          "close the window.");
 
     const bool trayAvailable = QSystemTrayIcon::isSystemTrayAvailable();
@@ -2513,9 +2513,9 @@ MoltorinoPage::MoltorinoPage()
     }
 
     auto *hideToTrayWidget =
-        SettingWidget::checkbox("Hide to tray when closing Moltorino",
+        SettingWidget::checkbox("Hide to tray when closing BadgeHQ Chatterino",
                                 s.trayHideOnClose)
-            ->setTooltip("Keep Moltorino in the system tray instead of closing "
+            ->setTooltip("Keep BadgeHQ Chatterino in the system tray instead of closing "
                          "it and disconnecting from chat.");
     hideToTrayWidget->setEnabled(trayAvailable);
     hideToTrayWidget->addTo(*view);
@@ -2524,7 +2524,7 @@ MoltorinoPage::MoltorinoPage()
         SettingWidget::checkbox("Show notifications for highlights with sound",
                                 s.trayNotifyOnSoundHighlights)
             ->setTooltip("Only highlights with Play sound enabled show a "
-                         "notification while Moltorino is hidden.");
+                         "notification while BadgeHQ Chatterino is hidden.");
     notifyWidget->setEnabled(notificationAvailable);
     notifyWidget->addTo(*view);
 #endif
@@ -2632,12 +2632,6 @@ MoltorinoPage::MoltorinoPage()
             dialog.exec();
         });
 
-    SettingWidget::checkbox("Show quote of the day", s.showDailyPositiveMessage)
-        ->setTooltip(
-            "Show one quiet note in the selected chat when a new local "
-            "day begins.")
-        ->addTo(*view);
-
     SettingWidget::intInput("Delay between /spam and /pyramid messages",
                             s.spamCommandIntervalMs,
                             {.min = 10, .max = 5000, .singleStep = 10,
@@ -2688,7 +2682,7 @@ MoltorinoPage::MoltorinoPage()
 
     view->addTitle("Miscellaneous");
     auto *miscDesc = new SignalLabel(this);
-    miscDesc->setText("General Moltorino tweaks and interface adjustments.");
+    miscDesc->setText("General BadgeHQ Chatterino tweaks and interface adjustments.");
     miscDesc->setWordWrap(true);
     miscDesc->setStyleSheet("QLabel { color: #9aa0a6; }");
     view->addWidget(miscDesc);

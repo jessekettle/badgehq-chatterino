@@ -2532,8 +2532,7 @@ void SplitHeader::themeChangedEvent()
 {
     auto palette = QPalette();
 
-    if (this->split_->hasFocus() && this->theme->customization.foundation !=
-                                        ThemeFoundation::MoltorinoPolished)
+    if (this->split_->hasFocus())
     {
         palette.setColor(QPalette::WindowText,
                          this->theme->splits.header.focusedText);

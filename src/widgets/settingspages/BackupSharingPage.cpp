@@ -129,8 +129,8 @@ void restartAfterStaging(QWidget *parent, const QString &action)
 
     QMessageBox::warning(
         parent, QStringLiteral("Restart needed"),
-        QStringLiteral("%1 is ready, but Moltorino couldn't restart. Close and "
-                       "reopen Moltorino to finish.")
+        QStringLiteral("%1 is ready, but BadgeHQ Chatterino couldn't restart. Close and "
+                       "reopen BadgeHQ Chatterino to finish.")
             .arg(action));
 }
 
@@ -406,7 +406,7 @@ QWidget *BackupSharingPage::createRecoveryTab()
     layout->setContentsMargins(10, 10, 10, 10);
     layout->setSpacing(10);
     layout->addWidget(description(
-        "Choose a backup for each section you want to recover. Moltorino "
+        "Choose a backup for each section you want to recover. BadgeHQ Chatterino "
         "keeps a rescue copy of your current data before restoring anything.",
         page));
 
@@ -506,8 +506,8 @@ void BackupSharingPage::saveBundleToFile()
         return;
     }
     const auto path = QFileDialog::getSaveFileName(
-        this, "Export Moltorino settings", "moltorino-settings.json",
-        "Moltorino settings (*.json)");
+        this, "Export BadgeHQ Chatterino settings", "badgehq-chatterino-settings.json",
+        "BadgeHQ Chatterino settings (*.json)");
     if (path.isEmpty())
     {
         return;
@@ -519,7 +519,7 @@ void BackupSharingPage::saveBundleToFile()
         file.write(contents) != contents.size() || !file.commit())
     {
         QMessageBox::warning(this, "Couldn't export settings",
-                             "Moltorino couldn't write that file.");
+                             "BadgeHQ Chatterino couldn't write that file.");
         return;
     }
     this->exportStatus_->setText("Settings exported.");
@@ -543,7 +543,7 @@ void BackupSharingPage::shareBundle()
         QJsonDocument(bundle.value()).toJson(QJsonDocument::Compact));
     QJsonObject payload{
         {QStringLiteral("source"), QStringLiteral("settings")},
-        {QStringLiteral("title"), QStringLiteral("Moltorino settings")},
+        {QStringLiteral("title"), QStringLiteral("BadgeHQ Chatterino settings")},
         {QStringLiteral("language"), QStringLiteral("json")},
         {QStringLiteral("content"), contents},
     };
@@ -663,7 +663,7 @@ void BackupSharingPage::deleteSharedBundle()
 void BackupSharingPage::browseImportFile()
 {
     const auto path = QFileDialog::getOpenFileName(
-        this, "Import Moltorino settings", {}, "Moltorino settings (*.json)");
+        this, "Import BadgeHQ Chatterino settings", {}, "BadgeHQ Chatterino settings (*.json)");
     if (!path.isEmpty())
     {
         this->importSource_->setText(path);
@@ -832,8 +832,8 @@ void BackupSharingPage::importLoadedBundleAndRestart()
 {
     if (QMessageBox::question(
             this, "Import settings",
-            "Import the selected settings and restart Moltorino now?\n\n"
-            "Close any other Moltorino windows first so they cannot save over "
+            "Import the selected settings and restart BadgeHQ Chatterino now?\n\n"
+            "Close any other BadgeHQ Chatterino windows first so they cannot save over "
             "the imported settings.") != QMessageBox::Yes)
     {
         return;
@@ -975,9 +975,9 @@ void BackupSharingPage::restoreSelectedFile()
 
     if (QMessageBox::question(
             this, "Restore backup",
-            QStringLiteral("Restore %1 and restart Moltorino now? Moltorino "
+            QStringLiteral("Restore %1 and restart BadgeHQ Chatterino now? BadgeHQ Chatterino "
                            "will keep rescue copies of your current data.\n\n"
-                           "Close any other Moltorino windows first so they "
+                           "Close any other BadgeHQ Chatterino windows first so they "
                            "cannot save over the restored data.")
                 .arg(selectedNames.join(", "))) != QMessageBox::Yes)
     {

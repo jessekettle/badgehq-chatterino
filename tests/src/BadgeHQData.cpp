@@ -1,0 +1,338 @@
+#include "providers/badgehq/BadgeHQData.hpp"
+
+#include "Test.hpp"
+
+#include <QByteArray>
+#include <QStringList>
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+using namespace chatterino::badgehq;
+
+namespace {
+
+const QByteArray OWN_LIST = R"({
+    "badges": [
+        {"id": "developer", "tooltip": "BadgeHQ Developer", "images": {
+            "1x": "https://old.example/badges/v1/developer-1x.webp?v=5",
+            "2x": "https://old.example/badges/v1/developer-2x.webp?v=5",
+            "3x": "https://old.example/badges/v1/developer-3x.webp?v=5"}},
+        {"id": "founder", "tooltip": "BadgeHQ Founder", "images": {
+            "1x": "https://www.badgehq.xyz/badges/v1/founder-1x.png"}}
+    ],
+    "users": {
+        "1": {"badges": ["developer", "founder"]},
+        "2": {"badges": ["founder", "missing"]}
+    },
+    "orders": {"2": ["badgehq", "nope", "twitch", "badgehq", "ffz"]},
+    "hidden": {
+        "3": ["homies"],
+        "4": ["homies-custom"],
+        "5": ["homies-sup", "bttv"]
+    }
+})";
+
+const QByteArray THIRD_LIST = R"({
+    "sources": [
+        {"id": "wydios", "name": "Wydios", "site": "https://wydios.de/",
+         "order": 3, "enabled": true},
+        {"id": "ffz", "name": "FrankerFaceZ", "site": "javascript:alert(1)",
+         "order": 0, "enabled": true},
+        {"id": "chatty", "name": "Chatty", "order": 1, "enabled": true},
+        {"id": "limerino", "name": "Limerino", "order": 2, "enabled": false}
+    ],
+    "badges": [
+        {"s": "ffz", "t": "FFZ Supporter", "i1": "https://a.example/1",
+         "i2": "https://a.example/2", "i3": "https://a.example/4",
+         "c": "#755000", "users": ["1", "2"]},
+        {"s": "ffz", "t": "FFZ Supporter", "i1": "https://a.example/copy",
+         "users": ["1"]},
+        {"s": "wydios", "t": "Owner", "i1": "https://b.example/18.gif",
+         "users": ["1", 2]},
+        {"s": "limerino", "t": "Off", "i1": "https://c.example/1",
+         "users": ["1"]},
+        {"s": "unknown", "t": "Unknown", "i1": "https://c.example/1",
+         "users": ["1"]},
+        {"s": "streamnook", "t": "StreamNook Member",
+         "i1": "https://d.example/streamnook-logo.png", "users": ["1"]},
+        {"s": "chatty", "t": "Chatty Dev", "i1": "https://e.example/1",
+         "users": [], "logins": ["SomeOne"]}
+    ]
+})";
+
+const QByteArray HOMIES_LIST = R"({"badges": [
+    {"userId": "3", "username": "x", "tooltip": "Custom",
+     "image1": "https://h.example/18.webp"},
+    {"userId": "4", "username": "y", "tooltip": "Custom",
+     "image1": "https://h.example/18.webp"},
+    {"userId": "5", "username": "z", "tooltip": "Custom",
+     "image1": "https://h.example/18.webp"}
+]})";
+
+const QByteArray SUPPORT_LIST = R"({"badges": [
+    {"tooltip": "Homies Supporter", "image1": "https://h.example/s.png",
+     "users": ["3", "4", "5"]}
+]})";
+
+Snapshot makeSnapshot(const std::vector<std::pair<Feed, QByteArray>> &feeds)
+{
+    std::array<ListPtr, FEED_COUNT> lists;
+    for (const auto &[feed, payload] : feeds)
+    {
+        auto list = parseList(feed, payload);
+        EXPECT_NE(list, nullptr);
+        lists[static_cast<size_t>(feed)] = list;
+    }
+    return Snapshot(std::move(lists));
+}
+
+QStringList providers(const std::vector<BadgePtr> &badges)
+{
+    QStringList result;
+    for (const auto &badge : badges)
+    {
+        result.append(badge->provider);
+    }
+    return result;
+}
+
+}  // namespace
+
+TEST(BadgeHQData, cleanOrder)
+{
+    const QStringList defaults{"a", "b", "c", "d"};
+
+    EXPECT_EQ(cleanOrder({}, defaults), defaults);
+    EXPECT_EQ(cleanOrder({"d", "c", "b", "a"}, defaults),
+              QStringList({"d", "c", "b", "a"}));
+    // missing ones go after the one they follow by default
+    EXPECT_EQ(cleanOrder({"d", "b", "a"}, defaults),
+              QStringList({"d", "b", "c", "a"}));
+    // the first one has nothing to follow
+    EXPECT_EQ(cleanOrder({"c", "b"}, defaults),
+              QStringList({"a", "c", "d", "b"}));
+    // unknown and repeated ones are dropped
+    EXPECT_EQ(cleanOrder({"d", "x", "d", "a", "b", "c"}, defaults),
+              QStringList({"d", "a", "b", "c"}));
+}
+
+TEST(BadgeHQData, withNewSources)
+{
+    const auto source = [](const char *id, int order) {
+        return Source{.id = id, .name = id, .site = {}, .order = order};
+    };
+
+    EXPECT_EQ(withNewSources({"twitch", "ffz", "bttv", "7tv", "badgehq"},
+                             {source("new2", 2), source("ffz", 0),
+                              source("new1", 1), source("bttv", 3)}),
+              QStringList({"twitch", "ffz", "new1", "new2", "bttv", "7tv",
+                           "badgehq"}));
+    // nothing in front of it: before 7TV
+    EXPECT_EQ(withNewSources({"twitch", "ffz", "7tv", "badgehq"},
+                             {source("new", 0)}),
+              QStringList({"twitch", "ffz", "new", "7tv", "badgehq"}));
+}
+
+TEST(BadgeHQData, chosenTwitchBadge)
+{
+    using Sets = std::vector<QString>;
+
+    EXPECT_EQ(chosenTwitchBadge(Sets{}), std::nullopt);
+    EXPECT_EQ(chosenTwitchBadge(Sets{"broadcaster", "subscriber"}),
+              std::nullopt);
+    EXPECT_EQ(chosenTwitchBadge(Sets{"moderator", "subscriber", "premium"}),
+              std::optional<size_t>(2));
+    // only the last global badge was chosen
+    EXPECT_EQ(chosenTwitchBadge(Sets{"some-event", "glhf-pledge", "bits"}),
+              std::optional<size_t>(1));
+    EXPECT_EQ(chosenTwitchBadge(Sets{"pinata-2026", ""}), std::nullopt);
+}
+
+TEST(BadgeHQData, isHidden)
+{
+    EXPECT_TRUE(isHidden({"ffz"}, u"ffz"));
+    EXPECT_FALSE(isHidden({"ffz"}, u"ffzap"));
+
+    EXPECT_TRUE(isHidden({"homies"}, u"homies"));
+    EXPECT_TRUE(isHidden({"homies"}, u"homies-sup"));
+    EXPECT_TRUE(isHidden({"homies-custom"}, u"homies"));
+    EXPECT_FALSE(isHidden({"homies-custom"}, u"homies-sup"));
+    EXPECT_FALSE(isHidden({"homies-sup"}, u"homies"));
+    EXPECT_TRUE(isHidden({"homies-sup"}, u"homies-sup"));
+}
+
+TEST(BadgeHQData, invalidLists)
+{
+    const QByteArray error = R"({"error": "unavailable"})";
+    const QByteArray noUsers = R"({"badges": []})";
+
+    EXPECT_EQ(parseList(Feed::BadgeHQ, ""), nullptr);
+    EXPECT_EQ(parseList(Feed::BadgeHQ, "[]"), nullptr);
+    EXPECT_EQ(parseList(Feed::BadgeHQ, error), nullptr);
+    EXPECT_EQ(parseList(Feed::BadgeHQ, noUsers), nullptr);
+    EXPECT_EQ(parseList(Feed::Moltorino, noUsers), nullptr);
+    EXPECT_NE(parseList(Feed::Homies, noUsers), nullptr);
+}
+
+TEST(BadgeHQData, ownBadges)
+{
+    const auto snapshot = makeSnapshot({{Feed::BadgeHQ, OWN_LIST}});
+
+    const auto badges = snapshot.badges("1", "", {});
+    ASSERT_EQ(badges.size(), 2U);
+    EXPECT_EQ(badges[0]->id, "developer");
+    EXPECT_EQ(badges[0]->images[1],
+              "https://www.badgehq.xyz/badges/v1/developer-2x.webp?v=5");
+    // missing sizes use the one before
+    EXPECT_EQ(badges[1]->id, "founder");
+    EXPECT_EQ(badges[1]->images[2],
+              "https://www.badgehq.xyz/badges/v1/founder-1x.png");
+
+    EXPECT_EQ(snapshot.badges("2", "", {}).size(), 1U);
+    EXPECT_TRUE(snapshot.badges("99", "", {}).empty());
+    EXPECT_TRUE(snapshot.badges("", "", {}).empty());
+}
+
+TEST(BadgeHQData, thirdPartyBadges)
+{
+    const auto snapshot = makeSnapshot({
+        {Feed::BadgeHQ, OWN_LIST},
+        {Feed::ThirdParty, THIRD_LIST},
+    });
+
+    // the second FFZ badge has the same name, Limerino is off on the site
+    const auto badges = snapshot.badges("1", "", {});
+    EXPECT_EQ(providers(badges),
+              QStringList({"ffz", "wydios", "streamnook", "badgehq",
+                           "badgehq"}));
+    EXPECT_EQ(badges[0]->color, "#755000");
+
+    // by login
+    EXPECT_EQ(providers(snapshot.badges("50", "SOMEONE", {})),
+              QStringList({"chatty"}));
+
+    // only web links are kept
+    ASSERT_EQ(snapshot.sources().size(), 4U);
+    EXPECT_EQ(snapshot.sources()[0].id, "ffz");
+    EXPECT_EQ(snapshot.sources()[0].site, "");
+    EXPECT_EQ(snapshot.sources()[3].site, "https://wydios.de/");
+}
+
+TEST(BadgeHQData, ownOrder)
+{
+    const auto snapshot = makeSnapshot({
+        {Feed::BadgeHQ, OWN_LIST},
+        {Feed::ThirdParty, THIRD_LIST},
+    });
+
+    // 2 has BadgeHQ first, everyone else the default order
+    EXPECT_EQ(providers(snapshot.badges("2", "", {})),
+              QStringList({"badgehq", "ffz", "wydios"}));
+    EXPECT_LT(snapshot.position("badgehq", "2"),
+              snapshot.position("twitch", "2"));
+    EXPECT_LT(snapshot.position("twitch", "2"), snapshot.position("ffz", "2"));
+
+    EXPECT_LT(snapshot.position("twitch", "1"), snapshot.position("ffz", "1"));
+    EXPECT_LT(snapshot.position("7tv", "1"), snapshot.position("badgehq", "1"));
+    EXPECT_GT(snapshot.position("nope", "1"),
+              snapshot.position("badgehq", "1"));
+}
+
+TEST(BadgeHQData, switches)
+{
+    const auto snapshot = makeSnapshot({
+        {Feed::BadgeHQ, OWN_LIST},
+        {Feed::ThirdParty, THIRD_LIST},
+    });
+
+    EXPECT_EQ(providers(snapshot.badges("1", "", {.off = {"ffz", "badgehq"}})),
+              QStringList({"wydios", "streamnook"}));
+    EXPECT_EQ(
+        providers(snapshot.badges("1", "", {.streamNookMember = false})),
+        QStringList({"ffz", "wydios", "badgehq", "badgehq"}));
+}
+
+TEST(BadgeHQData, hiddenHomies)
+{
+    const auto snapshot = makeSnapshot({
+        {Feed::BadgeHQ, OWN_LIST},
+        {Feed::Homies, HOMIES_LIST},
+        {Feed::HomiesSupport, SUPPORT_LIST},
+    });
+
+    EXPECT_TRUE(snapshot.badges("3", "", {}).empty());
+    EXPECT_EQ(providers(snapshot.badges("4", "", {})),
+              QStringList({"homies-sup"}));
+    EXPECT_EQ(providers(snapshot.badges("5", "", {})), QStringList({"homies"}));
+}
+
+TEST(BadgeHQData, moltorinoChoice)
+{
+    const QByteArray list = R"({
+        "badges": [
+            {"id": "low", "tooltip": "Low", "priority": 30,
+             "images": {"1x": "https://m.example/low"}},
+            {"id": "high", "tooltip": "High", "priority": 10,
+             "images": {"1x": "https://m.example/high"}},
+            {"id": "none", "tooltip": "None",
+             "images": {"1x": "https://m.example/none"}}
+        ],
+        "users": {
+            "1": {"badges": ["none", "low", "high"]},
+            "2": {"badges": ["low", "high"], "activeBadge": "low"},
+            "3": {"badges": ["low"], "activeBadge": "gone"},
+            "4": {"badges": ["low", "high"], "hidden": ["7", "m"]},
+            "5": {"badges": ["high"], "hidden": ["7"]},
+            "6": {"badges": []}
+        }
+    })";
+    const auto snapshot = makeSnapshot({{Feed::Moltorino, list}});
+
+    const auto worn = [&](const QString &userID) -> QString {
+        const auto badges = snapshot.badges(userID, "", {});
+        EXPECT_LE(badges.size(), 1U);
+        return badges.empty() ? QString{} : badges[0]->tooltip;
+    };
+    EXPECT_EQ(worn("1"), "High");
+    EXPECT_EQ(worn("2"), "Low");
+    EXPECT_EQ(worn("3"), "Low");
+    EXPECT_EQ(worn("4"), "");
+    EXPECT_EQ(worn("5"), "High");
+    EXPECT_EQ(worn("6"), "");
+}
+
+TEST(BadgeHQData, nativeFallback)
+{
+    // nothing loaded: everything comes from the app's own providers
+    const Snapshot empty;
+    EXPECT_TRUE(empty.needsNative("ffz", "1", {}, {}));
+    EXPECT_TRUE(empty.needsNative("homies", "1", {}, {}));
+    EXPECT_FALSE(empty.needsNative("ffz", "1", {}, {.off = {"ffz"}}));
+
+    // each list only replaces its own sources
+    const auto snapshot = makeSnapshot({
+        {Feed::BadgeHQ, OWN_LIST},
+        {Feed::ThirdParty, THIRD_LIST},
+    });
+    EXPECT_FALSE(snapshot.needsNative("ffz", "1", {}, {}));
+    EXPECT_FALSE(snapshot.needsNative("wydios", "1", {}, {}));
+    EXPECT_TRUE(snapshot.needsNative("moltorino", "1", {}, {}));
+    EXPECT_TRUE(snapshot.needsNative("homies", "1", {}, {}));
+
+    // hidden ones don't come back through the fallback
+    EXPECT_FALSE(snapshot.needsNative("homies", "3", {}, {}));
+    EXPECT_FALSE(snapshot.needsNative("homies-sup", "3", {}, {}));
+
+    // BTTV stays native unless BadgeHQ has one or it's hidden
+    const std::vector<BadgePtr> bttv{
+        std::make_shared<const Badge>(Badge{.provider = "bttv"}),
+    };
+    EXPECT_TRUE(snapshot.needsNative("bttv", "1", {}, {}));
+    EXPECT_FALSE(snapshot.needsNative("bttv", "1", bttv, {}));
+    EXPECT_FALSE(snapshot.needsNative("bttv", "5", {}, {}));
+    EXPECT_FALSE(snapshot.needsNative("bttv", "1", {}, {.off = {"bttv"}}));
+}

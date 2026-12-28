@@ -339,6 +339,7 @@ public:
                                          false};
     BoolSetting hideUserButton = {"/appearance/hideUserButton", false};
     BoolSetting enableSmoothScrolling = {"/appearance/smoothScrolling", true};
+    BoolSetting animateChatInput{"/appearance/animateChatInput", true};
     BoolSetting enableSmoothScrollingNewMessages = {
         "/appearance/smoothScrollingNewMessages", false};
     BoolSetting displaySevenTVPaints = {"/misc/displaySevenTVPaints", true};
@@ -406,6 +407,11 @@ public:
     BoolSetting showBadgesJilChat = {"/appearance/badges/jilchat", true};
     BoolSetting showBadgesWydios = {"/appearance/badges/wydios", false}; // False because it's my self-project that not many users use
     BoolSetting showBadgesBadgeHQ = {"/appearance/badges/badgehq", true};
+    /// Draw every source BadgeHQ supports instead of the built in providers
+    BoolSetting badgehqChatBadges = {"/badgehq/chatBadges", true};
+    /// Comma separated source IDs, so new sources start switched on
+    QStringSetting badgehqOffSources = {"/badgehq/offSources", ""};
+    BoolSetting badgehqStreamNookMember = {"/badgehq/streamNookMember", true};
     BoolSetting useCustomFfzModeratorBadges = {
         "/appearance/badges/useCustomFfzModeratorBadges", true};
     BoolSetting useCustomFfzVipBadges = {
@@ -1381,10 +1387,6 @@ public:
         "/moltorino/showSharedChatChannelSelector", true};
     BoolSetting showFollowButtonInUsercard{
         "/moltorino/showFollowButtonInUsercard", true};
-    BoolSetting showDailyPositiveMessage{"/moltorino/dailyMessage/enabled",
-                                         true};
-    QStringSetting dailyPositiveMessageLastDate{
-        "/moltorino/dailyMessage/lastShownDate", {}};
     BoolSetting showEditStreamInfoButtonInSplitHeader{
         "/moltorino/showEditStreamInfoButtonInSplitHeader", true};
     BoolSetting confirmUnfollowFromSplitHeader{
@@ -1492,6 +1494,8 @@ public:
                                     false};
     BoolSetting continuousSplitBackground = {
         "/moltorino/appearance/continuousSplitBackground", false};
+    /// Glide and fade tabs, pages, windows, splits and menus
+    BoolSetting smoothAnimations{"/appearance/smoothAnimations", true};
 
     ChatterinoSetting<QStringList> disabledEmoteModifiers = {
         "/emotes/disabledModifiers", {}};

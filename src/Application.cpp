@@ -68,7 +68,6 @@
 #include "singletons/Fonts.hpp"
 #include "singletons/helper/LoggingChannel.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
-#include "providers/moltorino/MoltorinoDailyMessage.hpp"
 #include "providers/moltorino/MoltorinoPresence.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/moltorino/MoltorinoUpdater.hpp"
@@ -83,6 +82,7 @@
 #include "util/Helpers.hpp"
 #include "util/MemoryReclaimer.hpp"
 #include "util/PostToThread.hpp"
+#include "widgets/helper/Transitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/Window.hpp"
@@ -236,7 +236,6 @@ Application::Application(Settings &_settings, const Paths &paths,
     , kickChatServer(new KickChatServer)
     , youtubeChatServer(new YouTubeChatServer)
     , tiktokChatServer(new TikTokChatServer)
-    , dailyMessage(new MoltorinoDailyMessage)
 #ifdef CHATTERINO_HAVE_PLUGINS
     , plugins(new PluginController(paths))
 #endif
@@ -305,7 +304,7 @@ void Application::initialize(Settings &settings, const Modes &modes,
                     if (auto channel = split->getChannel(); !channel->isEmpty())
                     {
                         channel->addSystemMessage(
-                            "Chatterino unexpectedly crashed and restarted. "
+                            "BadgeHQ Chatterino unexpectedly crashed and restarted. "
                             "You can disable automatic restarts in the "
                             "settings.");
                     }
@@ -426,6 +425,7 @@ int Application::run()
     });
     assert(this->initialized);
 
+    transitions::initializeAnimationEffects();
     this->connect();
 
     if (!this->args_.isFramelessEmbed)
@@ -441,7 +441,6 @@ int Application::run()
     });
 
     MoltorinoAuth::scheduleStartupRefresh();
-    this->dailyMessage->start();
 
     return QApplication::exec();
 }
@@ -884,7 +883,6 @@ void Application::stop()
     getMoltorinoPresence()->stopHeartbeat();
     this->nmServer.reset();
     this->tiktokChatServer.reset();
-    this->dailyMessage.reset();
     this->chatRecordings.reset();
     this->youtubeChatServer.reset();
 #ifdef CHATTERINO_HAVE_PLUGINS

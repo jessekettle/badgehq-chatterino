@@ -2,7 +2,7 @@ app-id: com.moltobenne.moltorino
 runtime: org.kde.Platform
 runtime-version: "6.10"
 sdk: org.kde.Sdk
-command: Moltorino7
+command: BadgeHQChatterino
 finish-args:
   - --socket=wayland
   - --socket=fallback-x11

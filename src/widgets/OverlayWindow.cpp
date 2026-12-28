@@ -106,7 +106,7 @@ OverlayWindow::OverlayWindow(IndirectChannel channel,
     , interaction_(this)
 {
     this->setAttribute(Qt::WA_DeleteOnClose);
-    this->setWindowTitle(u"Chatterino - Overlay"_s);
+    this->setWindowTitle(u"BadgeHQ Chatterino - Overlay"_s);
 
     auto *grid = new QGridLayout(this);
     grid->addWidget(&this->channelView_, 0, 0);
@@ -492,7 +492,7 @@ void OverlayWindow::triggerFirstActivation()
                    "discussions\">on GitHub</a>.";
 
     auto *box =
-        new QMessageBox(QMessageBox::Information, u"Chatterino - Overlay"_s,
+        new QMessageBox(QMessageBox::Information, u"BadgeHQ Chatterino - Overlay"_s,
                         welcomeText, QMessageBox::Ok, this);
     box->open();
 }

@@ -483,7 +483,7 @@ std::optional<ThemeImport> themeFromImport(const QByteArray &bytes,
         {
             *error =
                 root.value(u"version"_s).toInt() > 2
-                    ? u"This Bluzyrino theme needs a newer version of Moltorino."_s
+                    ? u"This Bluzyrino theme needs a newer version of BadgeHQ Chatterino."_s
                     : u"This Bluzyrino theme is missing a valid color palette."_s;
             return std::nullopt;
         }
@@ -2659,7 +2659,7 @@ QWidget *CustomizationPage::buildTypographyTab()
     auto *interface = new QGroupBox(u"Interface"_s);
     auto *interfaceForm = new QFormLayout(interface);
     interfaceForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    this->interfaceFont_ = makeFontBox(u"Use Moltorino interface font"_s);
+    this->interfaceFont_ = makeFontBox(u"Use BadgeHQ Chatterino interface font"_s);
     interfaceForm->addRow(u"Font:"_s, this->interfaceFont_);
     interfaceForm->addRow(
         u"Size:"_s, makeSlider(8, 18, &this->interfaceFontSize_, u" pt"_s));
@@ -3384,7 +3384,7 @@ QString CustomizationPage::managedWallpaperSource(const QString &source,
     const auto directoryPath = themes.filePath(u"Wallpapers"_s);
     if (!QDir().mkpath(directoryPath))
     {
-        *error = u"Moltorino couldn't create its wallpaper folder."_s;
+        *error = u"BadgeHQ Chatterino couldn't create its wallpaper folder."_s;
         return {};
     }
     const auto managedRoot = normalizedLocalPath(directoryPath) + u'/';
@@ -3392,7 +3392,7 @@ QString CustomizationPage::managedWallpaperSource(const QString &source,
         QDir::cleanPath(sourceInfo.absoluteFilePath()));
     if (loadThemeWallpaper(absoluteSource, 256).isNull())
     {
-        *error = u"Moltorino couldn't read that wallpaper."_s;
+        *error = u"BadgeHQ Chatterino couldn't read that wallpaper."_s;
         return {};
     }
     const auto resolvedSource = resolvedLocalPath(absoluteSource);
@@ -3423,7 +3423,7 @@ QString CustomizationPage::managedWallpaperSource(const QString &source,
     if (!QFileInfo::exists(destination) &&
         !QFile::copy(absoluteSource, destination))
     {
-        *error = u"Moltorino couldn't keep a copy of that wallpaper."_s;
+        *error = u"BadgeHQ Chatterino couldn't keep a copy of that wallpaper."_s;
         return {};
     }
     return destination;
@@ -3561,7 +3561,7 @@ void CustomizationPage::duplicateProfile()
         file.write(contents) != contents.size() || !file.commit())
     {
         QMessageBox::warning(this, u"Couldn't create theme"_s,
-                             u"Moltorino couldn't save the new theme file."_s);
+                             u"BadgeHQ Chatterino couldn't save the new theme file."_s);
         return;
     }
     this->reloadProfiles(QFileInfo(path).fileName());
@@ -3608,12 +3608,12 @@ void CustomizationPage::deleteProfile()
     if (!QFile::remove(this->selectedPath_))
     {
         QMessageBox::warning(this, u"Couldn't delete theme"_s,
-                             u"Moltorino couldn't remove that theme file."_s);
+                             u"BadgeHQ Chatterino couldn't remove that theme file."_s);
         return;
     }
     if (active)
     {
-        getTheme()->themeName.setValue(u"Moltorino Midnight"_s);
+        getTheme()->themeName.setValue(u"BadgeHQ"_s);
     }
     this->reloadProfiles(getTheme()->themeName.getValue());
     this->cleanupManagedWallpapers();
@@ -3647,7 +3647,7 @@ bool CustomizationPage::saveCustomProfile(bool apply)
         file.write(contents) != contents.size() || !file.commit())
     {
         QMessageBox::warning(this, u"Couldn't save theme"_s,
-                             u"Moltorino couldn't write that theme file."_s);
+                             u"BadgeHQ Chatterino couldn't write that theme file."_s);
         return false;
     }
     this->savedProfile_ = this->profile_;
@@ -4020,7 +4020,7 @@ void CustomizationPage::suggestWallpaperPalette()
     QImage image = this->preview_->wallpaperFrame();
     if (image.isNull())
     {
-        this->setStatus(u"Moltorino couldn't sample that background."_s, true);
+        this->setStatus(u"BadgeHQ Chatterino couldn't sample that background."_s, true);
         return;
     }
     image = image.scaled(80, 80, Qt::KeepAspectRatio, Qt::SmoothTransformation);
@@ -4216,7 +4216,7 @@ void CustomizationPage::exportThemeFile()
         if (!file.open(QIODevice::WriteOnly) ||
             file.write(contents) != contents.size() || !file.commit())
         {
-            this->setStatus(u"Moltorino couldn't save that theme file."_s,
+            this->setStatus(u"BadgeHQ Chatterino couldn't save that theme file."_s,
                             true);
             return;
         }
@@ -4337,7 +4337,7 @@ bool CustomizationPage::writeImportedTheme(ThemeCustomizationProfile profile,
     if (!file.open(QIODevice::WriteOnly) ||
         file.write(contents) != contents.size() || !file.commit())
     {
-        *error = u"Moltorino couldn't save the imported theme."_s;
+        *error = u"BadgeHQ Chatterino couldn't save the imported theme."_s;
         return false;
     }
     this->reloadProfiles(QFileInfo(path).fileName());
@@ -4359,14 +4359,14 @@ void CustomizationPage::importThemeFile()
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() > 2 * 1024 * 1024)
     {
-        this->setStatus(u"Moltorino couldn't read that theme file."_s, true);
+        this->setStatus(u"BadgeHQ Chatterino couldn't read that theme file."_s, true);
         return;
     }
     const auto bytes = file.read(2 * 1024 * 1024 + 1);
     if (bytes.size() > 2 * 1024 * 1024 || !file.atEnd() ||
         file.error() != QFileDevice::NoError)
     {
-        this->setStatus(u"Moltorino couldn't read that theme file."_s, true);
+        this->setStatus(u"BadgeHQ Chatterino couldn't read that theme file."_s, true);
         return;
     }
     QString error;

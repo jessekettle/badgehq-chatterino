@@ -122,7 +122,7 @@ int main(int argc, char **argv)
 
     QApplication a(argc, argv);
 
-    QCoreApplication::setApplicationName("chatterino");
+    QCoreApplication::setApplicationName("BadgeHQChatterino");
     QCoreApplication::setApplicationVersion(Version::instance().version());
     QCoreApplication::setOrganizationDomain("chatterino.com");
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
@@ -229,7 +229,7 @@ int main(int argc, char **argv)
                 << pendingRestoreError;
             QMessageBox::warning(
                 nullptr, QStringLiteral("Settings restore failed"),
-                QStringLiteral("Moltorino could not finish the pending "
+                QStringLiteral("BadgeHQ Chatterino could not finish the pending "
                                "restore safely.\n\n%1")
                     .arg(pendingRestoreError));
         }

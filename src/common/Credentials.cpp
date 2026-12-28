@@ -36,10 +36,13 @@ namespace {
 
 using namespace chatterino;
 
+constexpr auto KEYCHAIN_SERVICE = "badgehq-chatterino";
+
 QString formatName(const QString &provider, const QString &name)
 {
     assert(!provider.contains(":"));
-    return u"chatterino:" % provider % u':' % name;
+    // Windows looks entries up by key alone, so the prefix has to be unique
+    return u"badgehq-chatterino:" % provider % u':' % name;
 }
 
 bool useKeyring()
@@ -137,7 +140,7 @@ void runNextJob()
         std::visit(
             variant::Overloaded{
                 [](const SetJob &set) {
-                    auto *job = new QKeychain::WritePasswordJob("chatterino");
+                    auto *job = new QKeychain::WritePasswordJob(KEYCHAIN_SERVICE);
                     job->setAutoDelete(true);
                     job->setKey(set.name);
                     job->setTextData(set.credential);
@@ -148,7 +151,7 @@ void runNextJob()
                     job->start();
                 },
                 [](const EraseJob &erase) {
-                    auto *job = new QKeychain::DeletePasswordJob("chatterino");
+                    auto *job = new QKeychain::DeletePasswordJob(KEYCHAIN_SERVICE);
                     job->setAutoDelete(true);
                     job->setKey(erase.name);
                     QObject::connect(job, &QKeychain::Job::finished,
@@ -198,7 +201,7 @@ void Credentials::get(const QString &provider, const QString &name_,
     {
 #ifndef NO_QTKEYCHAIN
 
-        auto *job = new QKeychain::ReadPasswordJob("chatterino");
+        auto *job = new QKeychain::ReadPasswordJob(KEYCHAIN_SERVICE);
         job->setAutoDelete(true);
         job->setKey(name);
         QObject::connect(

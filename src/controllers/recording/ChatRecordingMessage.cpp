@@ -7,6 +7,7 @@
 #include "messages/Image.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
+#include "providers/badgehq/BadgeHQChatBadges.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrc.hpp"
@@ -254,6 +255,30 @@ QJsonObject normalizeMessage(const Channel &channel, const Message &message,
         if (element->getFlags().hasAny(MessageElementFlag::RepliedMessage,
                                        MessageElementFlag::BadgeSharedChannel))
         {
+            continue;
+        }
+        if (const auto *row =
+                dynamic_cast<const BadgeHQBadgesElement *>(element.get()))
+        {
+            for (const auto &badge : row->badges())
+            {
+                if (!badge.emote)
+                {
+                    continue;
+                }
+                auto item = asset(*badge.emote, source, "badge");
+                const auto *twitch =
+                    dynamic_cast<const BadgeElement *>(badge.element);
+                item.insert("badgeSet",
+                            twitch != nullptr
+                                ? twitch->twitchBadgeSetID().value_or("")
+                                : QString{});
+                item.insert("badgeVersion",
+                            twitch != nullptr
+                                ? twitch->twitchBadgeVersion().value_or("")
+                                : QString{});
+                badges.append(appendAsset(assets, assetIds, item));
+            }
             continue;
         }
         if (element->getFlags().has(MessageElementFlag::BadgeJilChat) &&

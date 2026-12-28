@@ -26,6 +26,7 @@
 #include "widgets/dialogs/TabGroupDialog.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/helper/Transitions.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/Window.hpp"
@@ -267,6 +268,7 @@ NotebookTab *Notebook::addPageAt(QWidget *page, int position, QString title,
 
     this->performLayout();
     tab->setVisible(this->shouldShowTab(tab));
+    transitions::fadeInWidget(tab);
     return tab;
 }
 
@@ -493,6 +495,17 @@ void Notebook::select(QWidget *page, bool focusPage, bool recordInHistory)
         if (recordInHistory && this->selectedPage_)
         {
             this->tabHistory_.recordNavigation(this->selectedPage_, page);
+        }
+
+        if (this->selectedPage_)
+        {
+            transitions::slidePages(
+                this->selectedPage_, page,
+                this->indexOf(page) > this->indexOf(this->selectedPage_)
+                    ? transitions::PageDirection::Forward
+                    : transitions::PageDirection::Backward,
+                this->tabLocation_ == NotebookTabLocation::Left ||
+                    this->tabLocation_ == NotebookTabLocation::Right);
         }
 
         page->show();
@@ -2402,7 +2415,7 @@ void Notebook::showTabVisibilityInfoPopup()
             ")";
     }
     QMessageBox msgBox(this->window());
-    msgBox.window()->setWindowTitle("Chatterino - hidden tabs");
+    msgBox.window()->setWindowTitle("BadgeHQ Chatterino - hidden tabs");
     msgBox.setText("You've just hidden your tabs.");
     msgBox.setInformativeText(
         "You can toggle tabs by using the keyboard shortcut " + hotkeyInfo +

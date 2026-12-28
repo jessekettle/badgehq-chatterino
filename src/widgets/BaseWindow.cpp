@@ -15,6 +15,7 @@
 #include "widgets/buttons/TitlebarButton.hpp"
 #include "widgets/buttons/TitlebarButtons.hpp"
 #include "widgets/helper/SettingsTheme.hpp"
+#include "widgets/helper/Transitions.hpp"
 #include "widgets/Label.hpp"
 #include "widgets/Window.hpp"
 
@@ -660,6 +661,13 @@ bool BaseWindow::event(QEvent *event)
         this->windowDeactivationEvent();
     }
 
+    // Not in closeEvent, since some windows replace that one
+    if (event->type() == QEvent::Close &&
+        this->flags_.has(DisableLayoutSave) && !this->flags_.has(DontFocus))
+    {
+        transitions::fadeOutWindow(this);
+    }
+
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
     if (this->flags_.hasAny(DontFocus, Dialog, FramelessDraggable))
     {
@@ -896,8 +904,15 @@ void BaseWindow::closeEvent(QCloseEvent *)
     this->closing.invoke();
 }
 
-void BaseWindow::showEvent(QShowEvent *)
+void BaseWindow::showEvent(QShowEvent *event)
 {
+    if (!event->spontaneous() && !this->flags_.has(DontFocus))
+    {
+        // Main windows remember their position, so only others glide
+        transitions::fadeInWindow(this,
+                                  this->flags_.has(DisableLayoutSave) ? 14 : 0);
+    }
+
 #ifdef Q_OS_WIN
     if (this->flags_.has(BoundsCheckOnShow) && !this->isMaximized() &&
         !this->isFullScreen() && !this->isMinimized())

@@ -13,9 +13,11 @@
 #include "util/LayoutCreator.hpp"
 #include "widgets/BaseWindow.hpp"
 #include "widgets/helper/SettingsDialogTab.hpp"
+#include "widgets/helper/Transitions.hpp"
 #include "widgets/settingspages/AboutPage.hpp"
 #include "widgets/settingspages/AccountsPage.hpp"
 #include "widgets/settingspages/BackupSharingPage.hpp"
+#include "widgets/settingspages/BadgeHQPage.hpp"
 #include "widgets/settingspages/CommandPage.hpp"
 #include "widgets/settingspages/CustomizationPage.hpp"
 #include "widgets/settingspages/ExternalToolsPage.hpp"
@@ -35,6 +37,8 @@
 #include <QLineEdit>
 #include <QPointer>
 
+#include <algorithm>
+
 namespace chatterino {
 
 SettingsDialog::SettingsDialog(QWidget *parent)
@@ -49,7 +53,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
           parent)
 {
     this->setObjectName("SettingsDialog");
-    this->setWindowTitle("Moltorino Settings");
+    this->setWindowTitle("BadgeHQ Chatterino Settings");
     // Disable the ? button in the titlebar until we decide to use it
     this->setWindowFlags(this->windowFlags() &
                          ~Qt::WindowContextHelpButtonHint);
@@ -241,6 +245,7 @@ void SettingsDialog::addTabs()
     this->addTab([]{return new GeneralPage;},          "General",        ":/settings/about.svg", SettingsTabId::General, 0.88F);
     this->addTab([]{return new CustomizationPage;},    "Customization",  ":/settings/customization.svg", SettingsTabId::Customization, 1.09F);
     this->addTab([]{return new MoltorinoPage;},        "Moltorino",      ":/settings/moltorino.svg", SettingsTabId::Moltorino, 0.90F);
+    this->addTab([]{return new BadgeHQPage;},          "BadgeHQ",        ":/settings/nicknames.svg", {}, 1.12F);
     this->ui_.tabContainer->addSpacing(16);
     this->addTab([]{return new AccountsPage;},         "Accounts",       ":/settings/accounts.svg", SettingsTabId::Accounts, 1.06F);
     this->addTab([]{return new NicknamesPage;},        "Nicknames",      ":/settings/nicknames.svg", {}, 1.12F);
@@ -296,14 +301,30 @@ void SettingsDialog::selectTab(SettingsDialogTab *tab, bool byUser)
         this->ui_.pageStack->addWidget(tab->page());
     }();
 
+    // The search selects the same tab again on every key press
+    const bool animate =
+        byUser && this->selectedTab_ != nullptr && this->selectedTab_ != tab;
+    if (animate)
+    {
+        const auto position = [this](SettingsDialogTab *t) {
+            return std::ranges::find(this->tabs_, t) - this->tabs_.begin();
+        };
+        transitions::slidePages(this->ui_.pageStack->currentWidget(),
+                                tab->page(),
+                                position(tab) > position(this->selectedTab_)
+                                    ? transitions::PageDirection::Forward
+                                    : transitions::PageDirection::Backward,
+                                true);
+    }
+
     this->ui_.pageStack->setCurrentWidget(tab->page());
 
     if (this->selectedTab_ != nullptr)
     {
-        this->selectedTab_->setSelected(false);
+        this->selectedTab_->setSelected(false, animate);
     }
 
-    tab->setSelected(true);
+    tab->setSelected(true, animate);
     this->selectedTab_ = tab;
     if (byUser)
     {

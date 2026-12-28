@@ -1,230 +1,472 @@
 #include "providers/badgehq/BadgeHQBadges.hpp"
 
+#include "Application.hpp"
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
 #include "messages/ImageSet.hpp"
+#include "singletons/Paths.hpp"
 #include "singletons/Settings.hpp"
+#include "singletons/WindowManager.hpp"
+#include "util/PostToThread.hpp"
 
-#include <QJsonArray>
-#include <QJsonDocument>
+#include <QFile>
 #include <QJsonObject>
+#include <QPointer>
+#include <QSaveFile>
 #include <QSize>
-#include <QUrl>
+#include <QStringList>
+#include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
-#include <mutex>
+#include <tuple>
+#include <utility>
 
 namespace chatterino {
 namespace {
 
-constexpr auto ORIGIN = "https://www.badgehq.xyz";
-constexpr auto BADGES_URL = "https://www.badgehq.xyz/api/v1/badges";
-constexpr qsizetype MAX_PAYLOAD_SIZE = 4 * 1024 * 1024;
-constexpr auto REFRESH_INTERVAL = 30 * 60 * 1000;
-constexpr QSize BADGE_BASE_SIZE{18, 18};
+using badgehq::Feed;
 
-/// Badge images are only ever loaded from BadgeHQ itself: the path of the
-/// listed image is kept and requested from the BadgeHQ origin.
-QString imageUrl(const QString &value)
+constexpr auto SUPPORT_URL = "https://www.badgehq.xyz/support";
+constexpr auto VERSIONS_URL = "https://www.badgehq.xyz/api/v1/feeds-version";
+constexpr qsizetype MAX_PAYLOAD_SIZE = 32 * 1024 * 1024;
+constexpr int POLL_INTERVAL = 60 * 1000;
+/// How often lists are reloaded when there's no version to go by
+constexpr qint64 RELOAD_INTERVAL = 10 * 60 * 1000;
+constexpr qint64 OWN_RELOAD_INTERVAL = 30 * 60 * 1000;
+constexpr int BADGE_SIZE = 18;
+
+struct FeedInfo {
+    Feed feed;
+    /// Key in feeds-version
+    const char *key;
+    const char *url;
+};
+
+constexpr std::array<FeedInfo, badgehq::FEED_COUNT> FEEDS{{
+    {Feed::BadgeHQ, "badgehq", "https://www.badgehq.xyz/api/v1/badges"},
+    {Feed::Homies, "homies",
+     "https://www.badgehq.xyz/api/v1/source-badges/homies"},
+    {Feed::HomiesSupport, "homiesSupport",
+     "https://www.badgehq.xyz/api/v1/source-badges/homies-support"},
+    {Feed::Moltorino, "moltorino",
+     "https://www.badgehq.xyz/api/v1/source-badges/moltorino"},
+    {Feed::ThirdParty, "third",
+     "https://www.badgehq.xyz/api/v1/third-party-badges?v=2"},
+}};
+
+const FeedInfo &infoOf(Feed feed)
 {
-    const QUrl url(value, QUrl::StrictMode);
-    if (value.isEmpty() || value.size() > 2048 || !url.isValid() ||
-        !url.path().startsWith(QStringLiteral("/badges/")))
-    {
-        return {};
-    }
-    auto result = QString::fromLatin1(ORIGIN) + url.path(QUrl::FullyEncoded);
-    if (url.hasQuery())
-    {
-        result += QLatin1Char('?') + url.query(QUrl::FullyEncoded);
-    }
-    return result;
+    return FEEDS[static_cast<size_t>(feed)];
 }
 
-bool validUserId(const QString &id)
+/// The first line is the list's version, the rest is the list
+QString cachePath(Feed feed)
 {
-    return !id.isEmpty() && id.size() <= 20 && id.front() != QLatin1Char('0') &&
-           std::ranges::all_of(id, [](QChar c) {
-               return c >= QLatin1Char('0') && c <= QLatin1Char('9');
-           });
+    return getApp()->getPaths().cacheFilePath(
+        QStringLiteral("badgehq-%1.json")
+            .arg(QString::fromLatin1(infoOf(feed).key)));
 }
 
-ImagePtr badgeImage(const QString &value, qreal scale, QSize expectedSize)
+void writeCache(const QString &path, const QString &version,
+                const QByteArray &payload)
 {
-    const auto url = imageUrl(value);
-    if (url.isEmpty())
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly))
     {
-        return Image::getEmpty();
+        auto header = version.toLatin1();
+        header.append('\n');
+        file.write(header);
+        file.write(payload);
+        file.commit();
     }
-    return Image::fromUrl(Url{url}, scale, expectedSize);
 }
 
-std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
+QStringList offSources()
 {
-    const auto id = object.value("id").toString();
-    const auto tooltip = object.value("tooltip").toString();
-    const auto images = object.value("images").toObject();
-    const auto image1 = images.value("1x").toString();
-    if (id.isEmpty() || id.size() > 64 || tooltip.isEmpty() ||
-        tooltip.size() > 256 || imageUrl(image1).isEmpty())
+    return getSettings()->badgehqOffSources.getValue().split(
+        QLatin1Char(','), Qt::SkipEmptyParts);
+}
+
+ImageSet makeImages(const badgehq::Badge &badge)
+{
+    const auto &[x1, x2, x3] = badge.images;
+    if (badge.provider == u"badgehq")
     {
-        return nullptr;
+        // always 18, 36 and 72 pixels
+        const QSize base(BADGE_SIZE, BADGE_SIZE);
+        return ImageSet{
+            Image::fromUrl(Url{x1}, 1.0, base),
+            Image::fromUrl(Url{x2}, 0.5, base * 2),
+            Image::fromUrl(Url{x3}, 0.25, base * 4),
+        };
     }
 
-    // BadgeHQ serves 18, 36 and 72 pixel images as 1x, 2x and 3x, the same
-    // sizes as the Moltorino badge bundle this endpoint is modelled on.
-    return std::make_shared<const Emote>(Emote{
-        .name = EmoteName{QStringLiteral("badgehq:") + id},
-        .images =
-            ImageSet{
-                badgeImage(image1, 1.0, BADGE_BASE_SIZE),
-                badgeImage(images.value("2x").toString(), 0.5,
-                           BADGE_BASE_SIZE * 2),
-                badgeImage(images.value("3x").toString(), 0.25,
-                           BADGE_BASE_SIZE * 4),
-            },
-        .tooltip = Tooltip{tooltip.toHtmlEscaped()},
-        .homePage = Url{ORIGIN},
-        .id = EmoteId{id},
-    });
+    // other sources serve any size, sometimes the same one three times
+    const auto scaled = [](const QString &url) {
+        return Image::fromAutoscaledUrl(Url{url}, BADGE_SIZE);
+    };
+    return ImageSet{scaled(x1), scaled(x2), scaled(x3)};
 }
 
 }  // namespace
 
+BadgeHQBadges::BadgeHQBadges()
+    : snapshot_(std::make_shared<const badgehq::Snapshot>())
+{
+}
+
 void BadgeHQBadges::initialize()
 {
-    this->refreshTimer_.setInterval(REFRESH_INTERVAL);
-    QObject::connect(&this->refreshTimer_, &QTimer::timeout, this, [this] {
-        this->requestBadges();
+    this->updateTimer_.setSingleShot(true);
+    this->updateTimer_.setInterval(100);
+    QObject::connect(&this->updateTimer_, &QTimer::timeout, this, [this] {
+        this->badgesUpdated.invoke();
+        if (auto *app = tryGetApp())
+        {
+            if (auto *windows = app->getWindows())
+            {
+                windows->forceLayoutChannelViews();
+            }
+        }
     });
-    this->refreshTimer_.start();
 
-    // Nothing is requested from BadgeHQ while its badges are turned off.
+    this->pollTimer_.setInterval(POLL_INTERVAL);
+    QObject::connect(&this->pollTimer_, &QTimer::timeout, this, [this] {
+        this->poll();
+    });
+    this->pollTimer_.start();
+
+    this->updateSwitches();
+    getSettings()->badgehqOffSources.connect(
+        [this](const QString &) {
+            this->updateSwitches();
+            this->queueUpdate();
+        },
+        this->signalHolder_, false);
+    getSettings()->badgehqStreamNookMember.connect(
+        [this](bool) {
+            this->updateSwitches();
+            this->queueUpdate();
+        },
+        this->signalHolder_, false);
+
+    // Nothing is requested from BadgeHQ while all of its badges are off
+    const auto start = [this] {
+        this->loadCached();
+        QTimer::singleShot(1000, this, [this] {
+            this->poll();
+        });
+    };
     getSettings()->showBadgesBadgeHQ.connect(
-        [this](bool enabled) {
+        [start](bool enabled) {
             if (enabled)
             {
-                QTimer::singleShot(3500, this, [this] {
-                    this->requestBadges();
-                });
+                start();
             }
         },
-        this->signalHolder_);
+        this->signalHolder_, false);
+    getSettings()->badgehqChatBadges.connect(
+        [this, start](bool) {
+            start();
+            this->queueUpdate();
+        },
+        this->signalHolder_, false);
+    start();
 }
 
 std::vector<std::shared_ptr<const Emote>> BadgeHQBadges::getBadges(
     const UserId &userID) const
 {
-    std::shared_lock lock(this->mutex_);
-    const auto found = this->users_.find(userID.string);
-    if (found == this->users_.end())
+    const auto snapshot = this->snapshot();
+    const auto &list = snapshot->lists()[static_cast<size_t>(Feed::BadgeHQ)];
+    if (!list)
     {
         return {};
     }
-    return found->second;
+    const auto found = list->ids.find(userID.string);
+    if (found == list->ids.end())
+    {
+        return {};
+    }
+
+    std::vector<std::shared_ptr<const Emote>> result;
+    for (const auto &badge : found->second)
+    {
+        if (result.size() == 4)
+        {
+            break;
+        }
+        result.push_back(this->emote(badge));
+    }
+    return result;
 }
 
-bool BadgeHQBadges::applyPayload(const QByteArray &payload)
+bool BadgeHQBadges::replacesProviders() const
 {
-    if (payload.isEmpty() || payload.size() > MAX_PAYLOAD_SIZE)
-    {
-        return false;
-    }
-    const auto document = QJsonDocument::fromJson(payload);
-    if (!document.isObject())
-    {
-        return false;
-    }
-    const auto root = document.object();
-    if (!root.value("badges").isArray() || !root.value("users").isObject())
-    {
-        return false;
-    }
-
-    boost::unordered_flat_map<QString, std::shared_ptr<const Emote>> badges;
-    for (const auto &value : root.value("badges").toArray())
-    {
-        if (const auto badge = makeBadge(value.toObject()))
-        {
-            badges.emplace(badge->id.string, badge);
-        }
-    }
-
-    boost::unordered_flat_map<QString,
-                              std::vector<std::shared_ptr<const Emote>>>
-        users;
-    size_t total = 0;
-    const auto userObjects = root.value("users").toObject();
-    for (auto it = userObjects.begin(); it != userObjects.end(); ++it)
-    {
-        const auto id = it.key();
-        if (!validUserId(id))
-        {
-            continue;
-        }
-        for (const auto &value :
-             it.value().toObject().value("badges").toArray())
-        {
-            const auto found = badges.find(value.toString());
-            if (found == badges.end())
-            {
-                continue;
-            }
-            if (++total > 200000)
-            {
-                return false;
-            }
-            auto &owned = users[id];
-            if (owned.size() < 4)
-            {
-                owned.push_back(found->second);
-            }
-        }
-    }
-
-    std::unique_lock lock(this->mutex_);
-    this->users_ = std::move(users);
-    return true;
+    return getSettings()->badgehqChatBadges.getValue();
 }
 
-void BadgeHQBadges::requestBadges()
+badgehq::SnapshotPtr BadgeHQBadges::snapshot() const
 {
-    if (this->requestInFlight_ || !getSettings()->showBadgesBadgeHQ)
+    std::shared_lock lock(this->mutex_);
+    return this->snapshot_;
+}
+
+badgehq::Switches BadgeHQBadges::switches() const
+{
+    std::shared_lock lock(this->mutex_);
+    return this->switches_;
+}
+
+std::shared_ptr<const Emote> BadgeHQBadges::emote(
+    const badgehq::BadgePtr &badge) const
+{
+    QString homePage;
+    if (badge->provider == u"badgehq")
+    {
+        homePage = QString::fromLatin1(SUPPORT_URL);
+    }
+    else
+    {
+        const auto sourceID = badge->provider == u"homies-sup"
+                                  ? QStringLiteral("homies")
+                                  : badge->provider;
+        const auto snapshot = this->snapshot();
+        const auto &sources = snapshot->sources();
+        const auto source =
+            std::ranges::find(sources, sourceID, &badgehq::Source::id);
+        if (source != sources.end())
+        {
+            homePage = source->site;
+        }
+    }
+
+    const auto key = QStringList{
+        badge->provider,  badge->id,        badge->tooltip, badge->images[0],
+        badge->images[1], badge->images[2], homePage,
+    }.join(QLatin1Char('\n'));
+
+    std::unique_lock lock(this->emotesMutex_);
+    auto &emote = this->emotes_[key];
+    if (!emote)
+    {
+        const auto &name = badge->id.isEmpty() ? badge->tooltip : badge->id;
+        emote = std::make_shared<const Emote>(Emote{
+            .name = EmoteName{badge->provider + QLatin1Char(':') + name},
+            .images = makeImages(*badge),
+            .tooltip = Tooltip{badge->tooltip.toHtmlEscaped()},
+            .homePage = Url{homePage},
+            .id = EmoteId{badge->id.isEmpty() ? badge->images[0] : badge->id},
+        });
+    }
+    return emote;
+}
+
+bool BadgeHQBadges::isSourceOn(const QString &provider)
+{
+    return !offSources().contains(provider);
+}
+
+void BadgeHQBadges::setSourceOn(const QString &provider, bool on)
+{
+    auto off = offSources();
+    off.removeAll(provider);
+    if (!on)
+    {
+        off.append(provider);
+    }
+    getSettings()->badgehqOffSources = off.join(QLatin1Char(','));
+}
+
+void BadgeHQBadges::loadCached()
+{
+    if (this->cacheLoaded_ || !this->replacesProviders())
     {
         return;
     }
-    this->requestInFlight_ = true;
-    NetworkRequest(BADGES_URL)
+    this->cacheLoaded_ = true;
+
+    for (const auto &info : FEEDS)
+    {
+        const auto feed = info.feed;
+        std::ignore = QtConcurrent::run([self = QPointer<BadgeHQBadges>(this),
+                                         feed, path = cachePath(feed)] {
+            QFile file(path);
+            if (!file.open(QIODevice::ReadOnly) ||
+                file.size() > MAX_PAYLOAD_SIZE)
+            {
+                return;
+            }
+            const auto version =
+                QString::fromLatin1(file.readLine(256).trimmed());
+            auto list = badgehq::parseList(feed, file.readAll());
+            if (!list)
+            {
+                return;
+            }
+            postToThread([self, feed, version, list = std::move(list)] {
+                // the network can be faster
+                if (self && !self->snapshot()->loaded(feed))
+                {
+                    self->apply(feed, version, list);
+                }
+            });
+        });
+    }
+}
+
+void BadgeHQBadges::poll()
+{
+    const auto olderThan = [this](Feed feed, qint64 ms) {
+        const auto &lastLoad = this->state(feed).lastLoad;
+        return !lastLoad.isValid() || lastLoad.hasExpired(ms);
+    };
+
+    if (!this->replacesProviders())
+    {
+        if (getSettings()->showBadgesBadgeHQ &&
+            olderThan(Feed::BadgeHQ, OWN_RELOAD_INTERVAL))
+        {
+            this->request(Feed::BadgeHQ, {});
+        }
+        return;
+    }
+
+    if (this->versionsInFlight_)
+    {
+        return;
+    }
+    this->versionsInFlight_ = true;
+    NetworkRequest(VERSIONS_URL)
         .header("Accept", "application/json")
-        .maximumResponseSize(MAX_PAYLOAD_SIZE)
-        .timeout(8000)
+        .timeout(15000)
         .caller(this)
         .onSuccess([this](const NetworkResult &result) {
-            const auto payload = result.getData();
-            if (payload == this->lastPayload_)
+            const auto versions = result.parseJson();
+            for (const auto &info : FEEDS)
             {
-                return;
+                // no version: the site can't load that list right now
+                const auto version =
+                    versions.value(QLatin1String(info.key)).toString();
+                const bool stale =
+                    version.isEmpty()
+                        ? !this->snapshot()->loaded(info.feed)
+                        : version != this->state(info.feed).version;
+                if (stale)
+                {
+                    this->request(info.feed, version);
+                }
             }
-            if (!this->applyPayload(payload))
-            {
-                qCWarning(chatterinoApp)
-                    << "[BadgeHQ] Ignoring an invalid badge list.";
-                return;
-            }
-            this->lastPayload_ = payload;
-            this->badgesUpdated.invoke();
         })
-        .onError([](const NetworkResult &result) {
-            qCWarning(chatterinoApp)
-                << "[BadgeHQ] Badge request failed:" << result.formatError();
+        .onError([this, olderThan](const NetworkResult &result) {
+            qCWarning(chatterinoApp) << "[BadgeHQ] Version check failed:"
+                                     << result.formatError();
+            for (const auto &info : FEEDS)
+            {
+                if (olderThan(info.feed, RELOAD_INTERVAL))
+                {
+                    this->request(info.feed, {});
+                }
+            }
         })
         .finally([this] {
-            this->requestInFlight_ = false;
+            this->versionsInFlight_ = false;
         })
         .execute();
+}
+
+void BadgeHQBadges::request(Feed feed, const QString &version)
+{
+    if (this->state(feed).inFlight)
+    {
+        return;
+    }
+    this->state(feed).inFlight = true;
+
+    NetworkRequest(infoOf(feed).url)
+        .header("Accept", "application/json")
+        .maximumResponseSize(MAX_PAYLOAD_SIZE)
+        .timeout(60000)
+        .caller(this)
+        .onSuccess([this, feed, version](const NetworkResult &result) {
+            // the lists are big, so they're parsed off the GUI thread
+            std::ignore = QtConcurrent::run(
+                [self = QPointer<BadgeHQBadges>(this), feed, version,
+                 payload = result.getData(), path = cachePath(feed)] {
+                    auto list = badgehq::parseList(feed, payload);
+                    if (list)
+                    {
+                        writeCache(path, version, payload);
+                    }
+                    postToThread([self, feed, version, list = std::move(list)] {
+                        if (!self)
+                        {
+                            return;
+                        }
+                        self->state(feed).inFlight = false;
+                        if (!list)
+                        {
+                            qCWarning(chatterinoApp)
+                                << "[BadgeHQ] Ignoring an invalid list:"
+                                << infoOf(feed).key;
+                            return;
+                        }
+                        self->state(feed).lastLoad.start();
+                        self->apply(feed, version, list);
+                    });
+                });
+        })
+        .onError([this, feed](const NetworkResult &result) {
+            this->state(feed).inFlight = false;
+            qCWarning(chatterinoApp)
+                << "[BadgeHQ] List request failed:" << infoOf(feed).key
+                << result.formatError();
+        })
+        .execute();
+}
+
+void BadgeHQBadges::apply(Feed feed, const QString &version,
+                          const badgehq::ListPtr &list)
+{
+    this->state(feed).version = version;
+
+    auto lists = this->snapshot()->lists();
+    lists[static_cast<size_t>(feed)] = list;
+    auto snapshot =
+        std::make_shared<const badgehq::Snapshot>(std::move(lists));
+    {
+        std::unique_lock lock(this->mutex_);
+        this->snapshot_ = std::move(snapshot);
+    }
+    this->queueUpdate();
+}
+
+void BadgeHQBadges::updateSwitches()
+{
+    const auto off = offSources();
+    badgehq::Switches switches{
+        .off = {off.begin(), off.end()},
+        .streamNookMember = getSettings()->badgehqStreamNookMember.getValue(),
+    };
+    std::unique_lock lock(this->mutex_);
+    this->switches_ = std::move(switches);
+}
+
+void BadgeHQBadges::queueUpdate()
+{
+    // lists tend to arrive together, one relayout is enough
+    if (!this->updateTimer_.isActive())
+    {
+        this->updateTimer_.start();
+    }
+}
+
+BadgeHQBadges::FeedState &BadgeHQBadges::state(Feed feed)
+{
+    return this->feeds_[static_cast<size_t>(feed)];
 }
 
 }  // namespace chatterino

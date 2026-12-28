@@ -24,6 +24,7 @@
 #include "messages/MessageElement.hpp"
 #include "messages/Link.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/badgehq/BadgeHQChatBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
 #include "providers/chatterino/ChatterinoBadges.hpp"
@@ -142,6 +143,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <limits>
 #include <utility>
@@ -4003,8 +4005,8 @@ void UserInfoPopup::refreshUsercardActionPlacements()
                                                                  : "Hide");
     this->ui_.hideActionLabel->setToolTip(
         this->targetLocallyHidden_
-            ? QStringLiteral("Show this user in Moltorino")
-            : QStringLiteral("Hide this user in Moltorino"));
+            ? QStringLiteral("Show this user in BadgeHQ Chatterino")
+            : QStringLiteral("Hide this user in BadgeHQ Chatterino"));
 
     this->ui_.ignoreHighlightsActionLabel->setVisible(
         localActionAvailable &&
@@ -6942,15 +6944,58 @@ void UserInfoPopup::refreshIdentityBadges()
                         appendTwitchBadge(badge, sourceName);
                     }
                 }
+                const auto *allBadges = getApp()->getBadgeHQBadges();
+                const bool useBadgeHQ =
+                    allBadges != nullptr && allBadges->replacesProviders();
+                std::vector<QString> twitchSets;
                 for (const auto &badge : identityMessage->twitchBadges)
                 {
-                    appendTwitchBadge(badge, {});
+                    twitchSets.push_back(badge.key_);
+                }
+                const auto chosenIndex =
+                    useBadgeHQ ? badgehq::chosenTwitchBadge(twitchSets)
+                               : std::nullopt;
+                std::vector<UsercardBadgeStrip::Badge> chosenTwitch;
+                for (size_t i = 0; i < identityMessage->twitchBadges.size();
+                     ++i)
+                {
+                    const auto before = badges.size();
+                    appendTwitchBadge(identityMessage->twitchBadges[i], {});
+                    // sorted in with the BadgeHQ ones below
+                    if (chosenIndex == i && badges.size() > before)
+                    {
+                        chosenTwitch.push_back(std::move(badges.back()));
+                        badges.pop_back();
+                    }
                 }
 
                 const auto userID =
                     !this->userId_.isEmpty() ? this->userId_
                                              : identityMessage->userID;
-                if (!userID.isEmpty())
+                if (useBadgeHQ)
+                {
+                    auto extra = ffzChannelChatBadges(twitchChannel, userID);
+                    extra.push_back({.provider = QStringLiteral("twitch")});
+                    const ChatBadgeUser user{
+                        .userID = userID,
+                        .login = identityMessage->loginName,
+                    };
+                    for (const auto &badge :
+                         resolveChatBadges(*allBadges, user, extra))
+                    {
+                        if (badge.provider == u"twitch")
+                        {
+                            std::ranges::move(chosenTwitch,
+                                              std::back_inserter(badges));
+                        }
+                        else
+                        {
+                            appendBadge(badge.emote, badge.flag, {},
+                                        badge.background);
+                        }
+                    }
+                }
+                else if (!userID.isEmpty())
                 {
                     if (const auto badge =
                             getApp()->getChatterinoBadges()->getBadge({userID}))
@@ -7578,11 +7623,11 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
     {
         if (inMenu(getSettings()->usercardHideActionPlacement))
         {
-            auto *hide = menu->addAction("Hide user in &Moltorino");
+            auto *hide = menu->addAction("Hide user in &BadgeHQ Chatterino");
             hide->setCheckable(true);
             hide->setChecked(this->targetLocallyHidden_);
             hide->setToolTip("Hide this user and conversations involving them "
-                             "in Moltorino.");
+                             "in BadgeHQ Chatterino.");
             menu->setToolTipsVisible(true);
             QObject::connect(hide, &QAction::triggered, this,
                              this->actionForCurrentTarget([this, hide] {
@@ -8658,7 +8703,7 @@ void UserInfoPopup::TimeoutWidget::refreshActionTooltips()
         if (action.target == "unban" && !this->unbanEnabled_)
         {
             lines.push_back(
-                "Only bans made during this Moltorino session can be "
+                "Only bans made during this BadgeHQ Chatterino session can be "
                 "undone here.");
         }
         action.widget->setToolTip(lines.join('\n'));

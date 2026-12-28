@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "widgets/helper/ChatInputAnimator.hpp"
+
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
 #include <QCompleter>
@@ -49,6 +51,7 @@ public:
 protected:
     int heightForWidth(int) const override;
     void keyPressEvent(QKeyEvent *event) override;
+    void inputMethodEvent(QInputMethodEvent *event) override;
     void changeEvent(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
@@ -72,6 +75,7 @@ private:
 
     bool completionInProgress_ = false;
     QString ghostText_;
+    ChatInputAnimator animator_{this};
 
     bool eventFilter(QObject *obj, QEvent *event) override;
 

@@ -440,6 +440,10 @@ set(SOURCE_FILES
 
         providers/badgehq/BadgeHQBadges.cpp
         providers/badgehq/BadgeHQBadges.hpp
+        providers/badgehq/BadgeHQChatBadges.cpp
+        providers/badgehq/BadgeHQChatBadges.hpp
+        providers/badgehq/BadgeHQData.cpp
+        providers/badgehq/BadgeHQData.hpp
 
         providers/bluzyrino/BluzyrinoBadges.cpp
         providers/bluzyrino/BluzyrinoBadges.hpp
@@ -524,8 +528,6 @@ set(SOURCE_FILES
         providers/moltorino/MoltorinoAuth.hpp
         providers/moltorino/MoltorinoAuthPagination.cpp
         providers/moltorino/MoltorinoAuthPagination.hpp
-        providers/moltorino/MoltorinoDailyMessage.cpp
-        providers/moltorino/MoltorinoDailyMessage.hpp
         providers/moltorino/MoltorinoFeatureFlags.hpp
         providers/moltorino/MoltorinoPresence.cpp
         providers/moltorino/MoltorinoPresence.hpp
@@ -1074,6 +1076,8 @@ set(SOURCE_FILES
         widgets/helper/ChannelCategoryPicker.hpp
         widgets/helper/ChannelView.cpp
         widgets/helper/ChannelView.hpp
+        widgets/helper/ChatInputAnimator.cpp
+        widgets/helper/ChatInputAnimator.hpp
         widgets/helper/CmdDeleteKeyFilter.cpp
         widgets/helper/CmdDeleteKeyFilter.hpp
         widgets/helper/ComboBoxItemDelegate.cpp
@@ -1086,6 +1090,8 @@ set(SOURCE_FILES
         widgets/helper/FontSettingWidget.hpp
         widgets/helper/IconDelegate.cpp
         widgets/helper/IconDelegate.hpp
+        widgets/helper/InputAnimation.cpp
+        widgets/helper/InputAnimation.hpp
         widgets/helper/InvisibleSizeGrip.cpp
         widgets/helper/InvisibleSizeGrip.hpp
         widgets/helper/KickAccountSwitchWidget.cpp
@@ -1123,6 +1129,8 @@ set(SOURCE_FILES
         widgets/helper/TableStyles.hpp
         widgets/helper/TikTokAccountSwitchWidget.cpp
         widgets/helper/TikTokAccountSwitchWidget.hpp
+        widgets/helper/Transitions.cpp
+        widgets/helper/Transitions.hpp
         widgets/helper/TrimRegExpValidator.cpp
         widgets/helper/TrimRegExpValidator.hpp
         widgets/helper/YouTubeAccountSwitchWidget.cpp
@@ -1142,6 +1150,8 @@ set(SOURCE_FILES
 
         widgets/settingspages/AboutPage.cpp
         widgets/settingspages/AboutPage.hpp
+        widgets/settingspages/BadgeHQPage.cpp
+        widgets/settingspages/BadgeHQPage.hpp
         widgets/settingspages/AccountsPage.cpp
         widgets/settingspages/AccountsPage.hpp
         widgets/settingspages/BackupSharingPage.cpp
@@ -1468,7 +1478,7 @@ if (BUILD_APP)
     target_link_libraries(${EXECUTABLE_PROJECT} PUBLIC ${LIBRARY_PROJECT})
 
     set_target_directory_hierarchy(${EXECUTABLE_PROJECT})
-    set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES OUTPUT_NAME "Moltorino7")
+    set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES OUTPUT_NAME "BadgeHQChatterino")
 
     set(MOLTORINO_MEDIA_TOOLS_DIR "${CMAKE_BINARY_DIR}/bin/support/media" CACHE PATH
         "Directory containing the bundled ffmpeg, ffprobe and licenses")
@@ -1503,7 +1513,7 @@ if (BUILD_APP)
                     "$<TARGET_FILE_DIR:${EXECUTABLE_PROJECT}>/licenses/WebView2.txt" VERBATIM)
         endif()
     elseif(APPLE)
-        set(media_install_dir bin/Moltorino7.app/Contents/MacOS/support/media)
+        set(media_install_dir bin/BadgeHQChatterino.app/Contents/MacOS/support/media)
     else()
         set(media_install_dir bin/support/media)
     endif()
@@ -1622,9 +1632,9 @@ if (BUILD_APP)
             set(_velopack_license_destination licenses)
             set(_velopack_identity_destination .)
         elseif(APPLE)
-            set(_velopack_runtime_destination bin/Moltorino7.app/Contents/Frameworks)
-            set(_velopack_license_destination bin/Moltorino7.app/Contents/Resources/licenses)
-            set(_velopack_identity_destination bin/Moltorino7.app/Contents/MacOS)
+            set(_velopack_runtime_destination bin/BadgeHQChatterino.app/Contents/Frameworks)
+            set(_velopack_license_destination bin/BadgeHQChatterino.app/Contents/Resources/licenses)
+            set(_velopack_identity_destination bin/BadgeHQChatterino.app/Contents/MacOS)
         else()
             set(_velopack_runtime_destination lib)
             set(_velopack_license_destination share/licenses/moltorino)
@@ -1673,12 +1683,8 @@ set(_moltorino_windows_app_id "")
 if(WIN32)
     if(MOLTORINO_WINDOWS_APP_ID)
         set(_moltorino_windows_app_id "${MOLTORINO_WINDOWS_APP_ID}")
-    elseif(NOT TARGET Velopack::Velopack)
-        set(_moltorino_windows_app_id "Moltorino.SourceBuild")
-    elseif(MOLTORINO_UPDATE_CHANNEL STREQUAL "internal")
-        set(_moltorino_windows_app_id "MoltoBenne.Moltorino7UpdaterTest")
     else()
-        set(_moltorino_windows_app_id "MoltoBenne.Moltorino7")
+        set(_moltorino_windows_app_id "BadgeHQ.Chatterino")
     endif()
     target_compile_definitions(${VERSION_PROJECT} PRIVATE
         MOLTORINO_WINDOWS_APP_ID="${_moltorino_windows_app_id}")
@@ -1783,8 +1789,8 @@ if (APPLE AND BUILD_APP)
     set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES MACOSX_BUNDLE TRUE)
     set_target_properties(${EXECUTABLE_PROJECT}
         PROPERTIES
-        MACOSX_BUNDLE_BUNDLE_NAME "Moltorino"
-        MACOSX_BUNDLE_GUI_IDENTIFIER "app.moltobenne.moltorino7"
+        MACOSX_BUNDLE_BUNDLE_NAME "BadgeHQ Chatterino"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "xyz.badgehq.chatterino"
         MACOSX_BUNDLE_LONG_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"

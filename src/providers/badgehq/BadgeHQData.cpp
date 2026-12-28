@@ -1,0 +1,638 @@
+#include "providers/badgehq/BadgeHQData.hpp"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QUrl>
+
+#include <algorithm>
+#include <limits>
+#include <utility>
+
+namespace chatterino::badgehq {
+namespace {
+
+constexpr auto ORIGIN = "https://www.badgehq.xyz";
+
+QString toId(const QJsonValue &value)
+{
+    return value.isDouble() ? QString::number(value.toInteger())
+                            : value.toString();
+}
+
+QString webUrl(const QString &value)
+{
+    const QUrl url(value);
+    if (value.size() > 2048 || !url.isValid() || url.host().isEmpty() ||
+        (url.scheme() != QStringLiteral("https") &&
+         url.scheme() != QStringLiteral("http")))
+    {
+        return {};
+    }
+    return value;
+}
+
+/// The list can still name an old host, the images are always on this one
+QString badgehqUrl(const QString &value)
+{
+    const QUrl url(value, QUrl::StrictMode);
+    if (value.isEmpty() || value.size() > 2048 || !url.isValid() ||
+        !url.path().startsWith(QStringLiteral("/badges/")))
+    {
+        return {};
+    }
+    auto result = QString::fromLatin1(ORIGIN) + url.path(QUrl::FullyEncoded);
+    if (url.hasQuery())
+    {
+        result += QLatin1Char('?') + url.query(QUrl::FullyEncoded);
+    }
+    return result;
+}
+
+/// Null if there's nothing to draw. Missing sizes use the next smaller one.
+BadgePtr makeBadge(Badge badge)
+{
+    if (badge.tooltip.isEmpty() || badge.tooltip.size() > 256 ||
+        badge.images[0].isEmpty())
+    {
+        return nullptr;
+    }
+    for (size_t i = 1; i < badge.images.size(); ++i)
+    {
+        if (badge.images[i].isEmpty())
+        {
+            badge.images[i] = badge.images[i - 1];
+        }
+    }
+    return std::make_shared<const Badge>(std::move(badge));
+}
+
+void addOwner(List::Owners &owners, const QString &key, const BadgePtr &badge)
+{
+    if (key.isEmpty())
+    {
+        return;
+    }
+    auto &owned = owners[key];
+    if (std::ranges::find(owned, badge) == owned.end())
+    {
+        owned.push_back(badge);
+    }
+}
+
+QHash<QString, QStringList> parseStringLists(const QJsonValue &value)
+{
+    QHash<QString, QStringList> result;
+    const auto object = value.toObject();
+    for (auto it = object.begin(); it != object.end(); ++it)
+    {
+        QStringList entries;
+        for (const auto &entry : it.value().toArray())
+        {
+            entries.append(entry.toString());
+        }
+        if (!entries.isEmpty())
+        {
+            result.insert(it.key(), entries);
+        }
+    }
+    return result;
+}
+
+bool parseBadgeHQ(const QJsonObject &root, List &list)
+{
+    if (!root.value("users").isObject())
+    {
+        return false;
+    }
+
+    QHash<QString, BadgePtr> badges;
+    for (const auto &value : root.value("badges").toArray())
+    {
+        const auto object = value.toObject();
+        const auto images = object.value("images").toObject();
+        const auto id = object.value("id").toString();
+        auto badge = makeBadge({
+            .provider = QStringLiteral("badgehq"),
+            .tooltip = object.value("tooltip").toString(),
+            .id = id,
+            .images = {badgehqUrl(images.value("1x").toString()),
+                       badgehqUrl(images.value("2x").toString()),
+                       badgehqUrl(images.value("3x").toString())},
+            .color = {},
+        });
+        if (badge && !id.isEmpty())
+        {
+            badges.insert(id, badge);
+        }
+    }
+
+    const auto users = root.value("users").toObject();
+    for (auto it = users.begin(); it != users.end(); ++it)
+    {
+        for (const auto &id : it.value().toObject().value("badges").toArray())
+        {
+            if (const auto badge = badges.value(id.toString()))
+            {
+                addOwner(list.ids, it.key(), badge);
+            }
+        }
+    }
+
+    list.orders = parseStringLists(root.value("orders"));
+    list.hidden = parseStringLists(root.value("hidden"));
+    return true;
+}
+
+bool parseHomies(const QJsonObject &root, List &list, bool support)
+{
+    for (const auto &value : root.value("badges").toArray())
+    {
+        const auto object = value.toObject();
+        const auto badge = makeBadge({
+            .provider = support ? QStringLiteral("homies-sup")
+                                : QStringLiteral("homies"),
+            .tooltip = object.value("tooltip").toString(),
+            .id = {},
+            .images = {webUrl(object.value("image1").toString()),
+                       webUrl(object.value("image2").toString()),
+                       webUrl(object.value("image3").toString())},
+            .color = {},
+        });
+        if (!badge)
+        {
+            continue;
+        }
+        if (support)
+        {
+            for (const auto &user : object.value("users").toArray())
+            {
+                addOwner(list.ids, toId(user), badge);
+            }
+        }
+        else
+        {
+            addOwner(list.ids, toId(object.value("userId")), badge);
+        }
+    }
+    return true;
+}
+
+bool parseMoltorino(const QJsonObject &root, List &list)
+{
+    if (!root.value("users").isObject())
+    {
+        return false;
+    }
+
+    struct Entry {
+        BadgePtr badge;
+        int priority;
+    };
+    QHash<QString, Entry> badges;
+    for (const auto &value : root.value("badges").toArray())
+    {
+        const auto object = value.toObject();
+        const auto images = object.value("images").toObject();
+        const auto badge = makeBadge({
+            .provider = QStringLiteral("moltorino"),
+            .tooltip = object.value("tooltip").toString(),
+            .id = {},
+            .images = {webUrl(images.value("1x").toString()),
+                       webUrl(images.value("2x").toString()),
+                       webUrl(images.value("3x").toString())},
+            .color = {},
+        });
+        if (badge)
+        {
+            badges.insert(object.value("id").toString(),
+                          {badge, object.value("priority").toInt(999)});
+        }
+    }
+
+    const auto users = root.value("users").toObject();
+    for (auto it = users.begin(); it != users.end(); ++it)
+    {
+        const auto user = it.value().toObject();
+        if (user.value("hidden").toArray().contains(QStringLiteral("m")))
+        {
+            continue;
+        }
+
+        // the one they picked, else their highest one
+        const auto active = badges.constFind(user.value("activeBadge").toString());
+        if (active != badges.constEnd())
+        {
+            addOwner(list.ids, it.key(), active->badge);
+            continue;
+        }
+        const Entry *best = nullptr;
+        for (const auto &id : user.value("badges").toArray())
+        {
+            const auto owned = badges.constFind(id.toString());
+            if (owned != badges.constEnd() &&
+                (best == nullptr || owned->priority < best->priority))
+            {
+                best = &*owned;
+            }
+        }
+        if (best != nullptr)
+        {
+            addOwner(list.ids, it.key(), best->badge);
+        }
+    }
+    return true;
+}
+
+bool parseThirdParty(const QJsonObject &root, List &list)
+{
+    QSet<QString> known;
+    for (const auto &value : root.value("sources").toArray())
+    {
+        const auto object = value.toObject();
+        Source source{
+            .id = object.value("id").toString(),
+            .name = object.value("name").toString(),
+            .site = webUrl(object.value("site").toString()),
+            .order = object.value("order").toInt(),
+            .enabled = object.value("enabled").toBool(true),
+        };
+        // the switches are saved as a comma separated list
+        if (source.id.isEmpty() || source.id.contains(QLatin1Char(',')))
+        {
+            continue;
+        }
+        if (source.name.isEmpty())
+        {
+            source.name = source.id;
+        }
+        known.insert(source.id);
+        list.sources.push_back(std::move(source));
+    }
+    std::ranges::stable_sort(list.sources, {}, &Source::order);
+
+    for (const auto &value : root.value("badges").toArray())
+    {
+        const auto object = value.toObject();
+        const auto provider = object.value("s").toString();
+        if (!known.contains(provider) && !builtinOrder().contains(provider))
+        {
+            continue;
+        }
+        const auto badge = makeBadge({
+            .provider = provider,
+            .tooltip = object.value("t").toString(),
+            .id = {},
+            .images = {webUrl(object.value("i1").toString()),
+                       webUrl(object.value("i2").toString()),
+                       webUrl(object.value("i3").toString())},
+            .color = object.value("c").toString(),
+        });
+        if (!badge)
+        {
+            continue;
+        }
+        for (const auto &user : object.value("users").toArray())
+        {
+            addOwner(list.ids, toId(user), badge);
+        }
+        for (const auto &login : object.value("logins").toArray())
+        {
+            addOwner(list.logins, login.toString().toLower(), badge);
+        }
+    }
+    return true;
+}
+
+Feed feedOf(QStringView provider)
+{
+    if (provider == u"badgehq")
+    {
+        return Feed::BadgeHQ;
+    }
+    if (provider == u"homies")
+    {
+        return Feed::Homies;
+    }
+    if (provider == u"homies-sup")
+    {
+        return Feed::HomiesSupport;
+    }
+    if (provider == u"moltorino")
+    {
+        return Feed::Moltorino;
+    }
+    return Feed::ThirdParty;
+}
+
+QHash<QString, int> ranksOf(const QStringList &order)
+{
+    QHash<QString, int> ranks;
+    for (qsizetype i = 0; i < order.size(); ++i)
+    {
+        ranks.insert(order.at(i), static_cast<int>(i));
+    }
+    return ranks;
+}
+
+}  // namespace
+
+bool Badge::isStreamNookMember() const
+{
+    return this->provider == u"streamnook" &&
+           (this->tooltip == u"StreamNook Member" ||
+            this->images[0].contains(u"streamnook-logo.png"));
+}
+
+ListPtr parseList(Feed feed, const QByteArray &payload)
+{
+    const auto document = QJsonDocument::fromJson(payload);
+    const auto root = document.object();
+    if (!document.isObject() || !root.value("badges").isArray())
+    {
+        return nullptr;
+    }
+
+    auto list = std::make_shared<List>();
+    bool ok = false;
+    switch (feed)
+    {
+        case Feed::BadgeHQ:
+            ok = parseBadgeHQ(root, *list);
+            break;
+        case Feed::Homies:
+            ok = parseHomies(root, *list, false);
+            break;
+        case Feed::HomiesSupport:
+            ok = parseHomies(root, *list, true);
+            break;
+        case Feed::Moltorino:
+            ok = parseMoltorino(root, *list);
+            break;
+        case Feed::ThirdParty:
+            ok = parseThirdParty(root, *list);
+            break;
+    }
+    if (!ok)
+    {
+        return nullptr;
+    }
+    return list;
+}
+
+bool isChannelBadgeSet(QStringView setID)
+{
+    static const QSet<QString> sets{
+        "channel",         "broadcaster",     "moderator",
+        "lead_moderator",  "vip",             "artist-badge",
+        "staff",           "admin",           "global_mod",
+        "bot-badge",       "subscriber",      "founder",
+        "sub-gifter",      "sub-gift-leader", "gifter-leader",
+        "bits",            "bits-leader",     "anonymous-cheerer",
+        "hype-train",      "predictions",     "moments",
+        "clip-champ",      "clips-leader",    "no_audio",
+        "no_video",
+    };
+    return sets.contains(setID.toString()) || setID.startsWith(u"pinata-");
+}
+
+std::optional<size_t> chosenTwitchBadge(const std::vector<QString> &setIDs)
+{
+    for (auto i = setIDs.size(); i > 0; --i)
+    {
+        const auto &setID = setIDs[i - 1];
+        if (!setID.isEmpty() && !isChannelBadgeSet(setID))
+        {
+            return i - 1;
+        }
+    }
+    return std::nullopt;
+}
+
+const QStringList &builtinOrder()
+{
+    static const QStringList order{
+        "twitch",    "ffz",       "ffzap",      "bttv",       "chatterino",
+        "chatty",    "dankchat",  "homies",     "homies-sup", "moltorino",
+        "bluzyrino", "bchat",     "limerino",   "solrino",    "streamnook",
+        "jiltv",     "chatlee",   "jilchat",    "7tv",        "badgehq",
+    };
+    return order;
+}
+
+QStringList withNewSources(QStringList order, std::vector<Source> sources)
+{
+    std::ranges::stable_sort(sources, {}, &Source::order);
+    QString previous;
+    for (const auto &source : sources)
+    {
+        if (!order.contains(source.id))
+        {
+            const auto at = previous.isEmpty()
+                                ? order.indexOf(QStringLiteral("7tv"))
+                                : order.indexOf(previous) + 1;
+            order.insert(std::max<qsizetype>(at, 0), source.id);
+        }
+        previous = source.id;
+    }
+    return order;
+}
+
+QStringList cleanOrder(const QStringList &order, const QStringList &defaults)
+{
+    QStringList result;
+    for (const auto &provider : order)
+    {
+        if (defaults.contains(provider) && !result.contains(provider))
+        {
+            result.append(provider);
+        }
+    }
+    for (qsizetype i = 0; i < defaults.size(); ++i)
+    {
+        if (result.contains(defaults.at(i)))
+        {
+            continue;
+        }
+        qsizetype at = 0;
+        for (auto j = i - 1; j >= 0; --j)
+        {
+            const auto found = result.indexOf(defaults.at(j));
+            if (found != -1)
+            {
+                at = found + 1;
+                break;
+            }
+        }
+        result.insert(at, defaults.at(i));
+    }
+    return result;
+}
+
+bool isHidden(const QStringList &hidden, QStringView provider)
+{
+    if (hidden.contains(provider))
+    {
+        return true;
+    }
+    if (provider == u"homies")
+    {
+        return hidden.contains(QStringLiteral("homies-custom"));
+    }
+    // "homies" is both kinds
+    return provider == u"homies-sup" && hidden.contains(QStringLiteral("homies"));
+}
+
+Snapshot::Snapshot()
+    : Snapshot(std::array<ListPtr, FEED_COUNT>{})
+{
+}
+
+Snapshot::Snapshot(std::array<ListPtr, FEED_COUNT> lists)
+    : lists_(std::move(lists))
+{
+    if (const auto &third = this->lists_[size_t(Feed::ThirdParty)])
+    {
+        this->sources_ = third->sources;
+    }
+    this->defaultOrder_ = withNewSources(builtinOrder(), this->sources_);
+    this->defaultRanks_ = ranksOf(this->defaultOrder_);
+
+    if (const auto &own = this->lists_[size_t(Feed::BadgeHQ)])
+    {
+        for (auto it = own->orders.begin(); it != own->orders.end(); ++it)
+        {
+            this->userRanks_.insert(
+                it.key(), ranksOf(cleanOrder(it.value(), this->defaultOrder_)));
+        }
+    }
+}
+
+const std::array<ListPtr, FEED_COUNT> &Snapshot::lists() const
+{
+    return this->lists_;
+}
+
+bool Snapshot::loaded(Feed feed) const
+{
+    return this->lists_[size_t(feed)] != nullptr;
+}
+
+const std::vector<Source> &Snapshot::sources() const
+{
+    return this->sources_;
+}
+
+const QStringList &Snapshot::defaultOrder() const
+{
+    return this->defaultOrder_;
+}
+
+bool Snapshot::allowed(QStringView provider, const QString &userID,
+                       const Switches &switches) const
+{
+    if (switches.off.contains(provider.toString()))
+    {
+        return false;
+    }
+
+    const auto sourceID =
+        provider == u"homies-sup" ? QStringView(u"homies") : provider;
+    const auto source =
+        std::ranges::find_if(this->sources_, [&](const auto &it) {
+            return it.id == sourceID;
+        });
+    if (source != this->sources_.end() && !source->enabled)
+    {
+        return false;
+    }
+
+    const auto &own = this->lists_[size_t(Feed::BadgeHQ)];
+    if (own)
+    {
+        const auto hidden = own->hidden.constFind(userID);
+        if (hidden != own->hidden.constEnd() && isHidden(*hidden, provider))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::vector<BadgePtr> Snapshot::badges(const QString &userID,
+                                       const QString &login,
+                                       const Switches &switches) const
+{
+    std::vector<BadgePtr> result;
+    const auto take = [&](const List::Owners &owners, const QString &key) {
+        if (key.isEmpty())
+        {
+            return;
+        }
+        const auto found = owners.find(key);
+        if (found == owners.end())
+        {
+            return;
+        }
+        for (const auto &badge : found->second)
+        {
+            const auto duplicate =
+                std::ranges::any_of(result, [&](const auto &other) {
+                    return other->provider == badge->provider &&
+                           other->tooltip == badge->tooltip;
+                });
+            if (duplicate ||
+                (!switches.streamNookMember && badge->isStreamNookMember()) ||
+                !this->allowed(badge->provider, userID, switches))
+            {
+                continue;
+            }
+            result.push_back(badge);
+        }
+    };
+
+    const auto lowerLogin = login.toLower();
+    for (const auto &list : this->lists_)
+    {
+        if (list)
+        {
+            take(list->ids, userID);
+            take(list->logins, lowerLogin);
+        }
+    }
+
+    std::ranges::stable_sort(result, {}, [&](const auto &badge) {
+        return this->position(badge->provider, userID);
+    });
+    return result;
+}
+
+bool Snapshot::needsNative(const QString &provider, const QString &userID,
+                           const std::vector<BadgePtr> &found,
+                           const Switches &switches) const
+{
+    if (!this->allowed(provider, userID, switches))
+    {
+        return false;
+    }
+    if (!this->loaded(feedOf(provider)))
+    {
+        return true;
+    }
+    // BTTV only announces Pro badges live, so BadgeHQ can't know them all
+    return provider == u"bttv" &&
+           std::ranges::none_of(found, [&](const auto &badge) {
+               return badge->provider == provider;
+           });
+}
+
+int Snapshot::position(const QString &provider, const QString &userID) const
+{
+    const auto user = this->userRanks_.constFind(userID);
+    const auto &ranks =
+        user != this->userRanks_.constEnd() ? *user : this->defaultRanks_;
+    return ranks.value(provider, std::numeric_limits<int>::max());
+}
+
+}  // namespace chatterino::badgehq

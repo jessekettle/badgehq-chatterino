@@ -39,7 +39,7 @@ public:
                       const QString &name, QString imageFileName,
                       SettingsTabId id, float iconOpticalScale = 1.0F);
 
-    void setSelected(bool selected_);
+    void setSelected(bool selected_, bool animate = false);
     SettingsPage *page();
     SettingsPage *createdPage() const;
     SettingsTabId id() const;

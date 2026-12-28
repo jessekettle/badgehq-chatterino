@@ -1,17 +1,21 @@
 #pragma once
 
 #include "common/Aliases.hpp"
+#include "providers/badgehq/BadgeHQData.hpp"
 #include "util/QStringHash.hpp"  // IWYU pragma: keep
 
 #include <boost/unordered/unordered_flat_map.hpp>
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QTimer>
 
+#include <array>
 #include <memory>
+#include <mutex>
 #include <shared_mutex>
 #include <vector>
 
@@ -19,26 +23,62 @@ namespace chatterino {
 
 struct Emote;
 
+/// Badges from BadgeHQ: its own ones, and with `badgehqChatBadges` on, every
+/// source it supports.
 class BadgeHQBadges final : public QObject
 {
 public:
+    BadgeHQBadges();
+
     void initialize();
+
+    /// BadgeHQ's own badges only
     std::vector<std::shared_ptr<const Emote>> getBadges(
         const UserId &userID) const;
+
+    /// Whether BadgeHQ's lists replace the app's own third party badges
+    bool replacesProviders() const;
+
+    badgehq::SnapshotPtr snapshot() const;
+    badgehq::Switches switches() const;
+    std::shared_ptr<const Emote> emote(const badgehq::BadgePtr &badge) const;
+
+    static bool isSourceOn(const QString &provider);
+    static void setSourceOn(const QString &provider, bool on);
 
     pajlada::Signals::NoArgSignal badgesUpdated;
 
 private:
-    bool applyPayload(const QByteArray &payload);
-    void requestBadges();
+    struct FeedState {
+        QString version;
+        QElapsedTimer lastLoad;
+        bool inFlight = false;
+    };
+
+    void loadCached();
+    void poll();
+    void request(badgehq::Feed feed, const QString &version);
+    void apply(badgehq::Feed feed, const QString &version,
+               const badgehq::ListPtr &list);
+    void updateSwitches();
+    void queueUpdate();
+
+    FeedState &state(badgehq::Feed feed);
 
     mutable std::shared_mutex mutex_;
-    boost::unordered_flat_map<QString,
-                              std::vector<std::shared_ptr<const Emote>>>
-        users_;
-    QByteArray lastPayload_;
-    QTimer refreshTimer_;
-    bool requestInFlight_ = false;
+    badgehq::SnapshotPtr snapshot_;
+    badgehq::Switches switches_;
+
+    /// Emotes are only made for badges that are seen, and kept across reloads
+    mutable std::mutex emotesMutex_;
+    mutable boost::unordered_flat_map<QString, std::shared_ptr<const Emote>>
+        emotes_;
+
+    std::array<FeedState, badgehq::FEED_COUNT> feeds_;
+    bool versionsInFlight_ = false;
+    bool cacheLoaded_ = false;
+    QTimer pollTimer_;
+    QTimer updateTimer_;
     pajlada::Signals::SignalHolder signalHolder_;
 };
 

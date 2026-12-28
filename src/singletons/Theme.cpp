@@ -300,6 +300,11 @@ namespace chatterino {
 
 const std::vector<ThemeDescriptor> Theme::builtInThemes{
     {
+        .key = "BadgeHQ",
+        .path = "builtin:badgehq",
+        .name = "BadgeHQ",
+    },
+    {
         .key = "White",
         .path = ":/themes/White.json",
         .name = "White",
@@ -346,7 +351,7 @@ const std::vector<ThemeDescriptor> Theme::builtInThemes{
     },
 };
 
-const ThemeDescriptor Theme::fallbackTheme = Theme::builtInThemes.at(2);
+const ThemeDescriptor Theme::fallbackTheme = Theme::builtInThemes.front();
 
 bool Theme::isLightTheme() const
 {
@@ -376,7 +381,7 @@ Theme::Theme(const Paths &paths)
     {
         if (this->themeName == u"Dark"_s)
         {
-            this->themeName.setValue(u"Moltorino Midnight"_s);
+            this->themeName.setValue(u"BadgeHQ"_s);
         }
         this->defaultApplied.setValue(true);
     }
@@ -396,7 +401,7 @@ Theme::Theme(const Paths &paths)
             selected->custom ? loadTheme(*selected) : std::nullopt;
         preserveSelection =
             (selected->path.startsWith(u"builtin:") &&
-             selected->key != u"Moltorino Midnight") ||
+             selected->key != u"BadgeHQ") ||
             (json && customizationProfileFromTheme(*json).has_value());
         if (preserveSelection && getSettings()->isSaveEnabled())
         {

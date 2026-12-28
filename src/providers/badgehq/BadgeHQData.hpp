@@ -1,0 +1,142 @@
+#pragma once
+
+#include "util/QStringHash.hpp"  // IWYU pragma: keep
+
+#include <boost/unordered/unordered_flat_map.hpp>
+#include <QByteArray>
+#include <QHash>
+#include <QSet>
+#include <QString>
+#include <QStringList>
+#include <QStringView>
+
+#include <array>
+#include <cstddef>
+#include <memory>
+#include <optional>
+#include <vector>
+
+/// BadgeHQ's badge lists and the rules for who wears what in which order.
+/// No network, images or settings in here.
+namespace chatterino::badgehq {
+
+/// The lists BadgeHQ serves
+enum class Feed : size_t {
+    BadgeHQ,
+    Homies,
+    HomiesSupport,
+    Moltorino,
+    ThirdParty,
+};
+constexpr size_t FEED_COUNT = 5;
+
+struct Badge {
+    /// Place in the badge order: "ffz", "homies", "homies-sup", "badgehq"...
+    QString provider;
+    QString tooltip;
+    /// Only set for BadgeHQ's own badges
+    QString id;
+    /// 1x, 2x and 4x
+    std::array<QString, 3> images;
+    /// Background colour, empty for none
+    QString color;
+
+    bool isStreamNookMember() const;
+};
+using BadgePtr = std::shared_ptr<const Badge>;
+
+struct Source {
+    QString id;
+    QString name;
+    QString site;
+    int order = 0;
+    bool enabled = true;
+};
+
+struct List {
+    using Owners = boost::unordered_flat_map<QString, std::vector<BadgePtr>>;
+
+    /// By Twitch user ID
+    Owners ids;
+    /// By lowercase login, for sources that don't know IDs
+    Owners logins;
+
+    /// BadgeHQ list only
+    QHash<QString, QStringList> orders;
+    QHash<QString, QStringList> hidden;
+
+    /// Third party list only
+    std::vector<Source> sources;
+};
+using ListPtr = std::shared_ptr<const List>;
+
+/// Returns null if the payload isn't a list of this kind
+ListPtr parseList(Feed feed, const QByteArray &payload);
+
+/// What the user switched off in the settings
+struct Switches {
+    QSet<QString> off;
+    bool streamNookMember = true;
+};
+
+/// "channel" badges always stay in front, only "twitch" ones move
+bool isChannelBadgeSet(QStringView setID);
+
+/// The badge in `setIDs` that moves as "twitch". Twitch only shows one chosen
+/// badge and it's the last, so any before it are channel ones.
+std::optional<size_t> chosenTwitchBadge(const std::vector<QString> &setIDs);
+
+const QStringList &builtinOrder();
+
+/// Adds sources that aren't in `order`, each after the one it follows
+QStringList withNewSources(QStringList order, std::vector<Source> sources);
+
+/// Every provider once: unknown ones dropped, missing ones put after the one
+/// they follow in `defaults`
+QStringList cleanOrder(const QStringList &order, const QStringList &defaults);
+
+bool isHidden(const QStringList &hidden, QStringView provider);
+
+/// All lists as they're currently known. Immutable.
+class Snapshot
+{
+public:
+    Snapshot();
+    explicit Snapshot(std::array<ListPtr, FEED_COUNT> lists);
+
+    const std::array<ListPtr, FEED_COUNT> &lists() const;
+    bool loaded(Feed feed) const;
+
+    /// Sources in BadgeHQ's order
+    const std::vector<Source> &sources() const;
+    const QStringList &defaultOrder() const;
+
+    /// False if `provider` is switched off by BadgeHQ, the user or its owner
+    bool allowed(QStringView provider, const QString &userID,
+                 const Switches &switches) const;
+
+    /// Everything to draw for this user from the lists, without duplicates
+    std::vector<BadgePtr> badges(const QString &userID, const QString &login,
+                                 const Switches &switches) const;
+
+    /// Whether the app's own provider has to stand in for `provider`.
+    /// `found` is what badges() returned.
+    bool needsNative(const QString &provider, const QString &userID,
+                     const std::vector<BadgePtr> &found,
+                     const Switches &switches) const;
+
+    /// Place of `provider` in this user's badges, lowest first
+    int position(const QString &provider, const QString &userID) const;
+
+private:
+    using Ranks = QHash<QString, int>;
+
+    std::array<ListPtr, FEED_COUNT> lists_;
+    std::vector<Source> sources_;
+    QStringList defaultOrder_;
+    Ranks defaultRanks_;
+    QHash<QString, Ranks> userRanks_;
+};
+using SnapshotPtr = std::shared_ptr<const Snapshot>;
+
+}  // namespace chatterino::badgehq

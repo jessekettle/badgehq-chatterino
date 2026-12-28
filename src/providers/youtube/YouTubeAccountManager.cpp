@@ -980,7 +980,7 @@ void YouTubeAccountManager::revokeRemovedToken(const QString &channelID,
             QStringLiteral(
                 "Google did not confirm token revocation: %1. The token "
                 "remains saved locally and "
-                "Moltorino will retry next startup.")
+                "BadgeHQ Chatterino will retry next startup.")
                 .arg(result.error().message));
     });
 }

@@ -47,6 +47,10 @@ option(CHATTERINO_UPDATER "Enable legacy Chatterino update checks" OFF)
 mark_as_advanced(CHATTERINO_UPDATER)
 
 option(MOLTORINO_VELOPACK "Enable Velopack updates" OFF)
+# Both updaters install upstream builds over this one
+if(CHATTERINO_UPDATER OR MOLTORINO_VELOPACK)
+    message(FATAL_ERROR "CHATTERINO_UPDATER and MOLTORINO_VELOPACK must stay OFF in BadgeHQ Chatterino.")
+endif()
 set(MOLTORINO_WINDOWS_APP_ID "" CACHE STRING "Windows app ID")
 if(MOLTORINO_WINDOWS_APP_ID)
     string(LENGTH "${MOLTORINO_WINDOWS_APP_ID}" _moltorino_app_id_length)
@@ -103,8 +107,8 @@ endif()
 
 project(chatterino
     VERSION 15.5.1
-    DESCRIPTION "Moltorino chat client"
-    HOMEPAGE_URL "https://moltorino.com/"
+    DESCRIPTION "BadgeHQ Chatterino chat client"
+    HOMEPAGE_URL "https://www.badgehq.xyz/"
 )
 
 if(APPLE)

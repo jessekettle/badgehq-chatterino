@@ -141,7 +141,7 @@ std::optional<QString> validatedMigrationReadyFilePath(const QString &path)
 Args::Args(const QApplication &app, const Paths &paths)
 {
     QCommandLineParser parser;
-    parser.setApplicationDescription("Chatterino 2 Client for Twitch Chat");
+    parser.setApplicationDescription("BadgeHQ Chatterino, a chat client for Twitch");
     parser.addHelpOption();
 
     auto crashRecoveryOption = hiddenOption("crash-recovery");

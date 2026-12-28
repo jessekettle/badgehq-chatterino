@@ -71,6 +71,7 @@
 #include "widgets/dialogs/UserInfoPopup.hpp"
 #include "widgets/helper/ScrollbarHighlight.hpp"
 #include "widgets/helper/SearchPopup.hpp"
+#include "widgets/helper/Transitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/Split.hpp"
@@ -1954,6 +1955,11 @@ void ChannelView::initializeSignals()
     };
     this->signalHolder_.managedConnect(
         getApp()->getWindows()->gifRepaintRequested, [this, repaintAnimation] {
+            // A tab switch is gliding over this. The next tick catches up.
+            if (transitions::pageTransitionRunning(this))
+            {
+                return;
+            }
             repaintAnimation(this->animationRegion_);
         });
     this->signalHolder_.managedConnect(
@@ -2480,6 +2486,15 @@ void ChannelView::showEvent(QShowEvent * /*event*/)
     }
 
     this->materializeMessageLayouts();
+
+    if (transitions::smoothAnimationsEnabled() &&
+        getTheme()->customization.hasWallpaper() && !this->isOverlay_ &&
+        !this->transparentBackground_)
+    {
+        // Takes over a video wallpaper before the last tab lets go of it, or
+        // the new page would slide in without it
+        this->refreshWallpaper();
+    }
 
     if (this->layoutQueued_)
     {

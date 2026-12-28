@@ -823,9 +823,6 @@ bool isSafeSettingPath(const QString &path)
         }
     }
     const QStringList blockedPrefixes{
-        QStringLiteral("/moltorino/dailymessage/lastshowndate"),
-        QStringLiteral("/moltorino/dailymessage/lastquote"),
-        QStringLiteral("/moltorino/dailymessage/lastleadin"),
         QStringLiteral("/accounts"),
         QStringLiteral("/kickaccounts"),
         QStringLiteral("/youtubeaccounts"),
@@ -1620,8 +1617,8 @@ bool applyPendingRestore(const QString &settingsDirectory,
         QFileInfo::exists(manifestPath) && !QFile::remove(manifestPath))
     {
         return fail(QStringLiteral(
-            "The settings were restored, but Moltorino couldn't mark the "
-            "restore as complete. Close Moltorino and try again before "
+            "The settings were restored, but BadgeHQ Chatterino couldn't mark the "
+            "restore as complete. Close BadgeHQ Chatterino and try again before "
             "changing any settings."));
     }
 

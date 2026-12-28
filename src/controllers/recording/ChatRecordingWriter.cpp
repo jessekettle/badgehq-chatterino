@@ -627,7 +627,7 @@ struct Writer::Impl {
         if (!session->lock->tryLock())
         {
             throw std::runtime_error(
-                "This recording is open in another Moltorino process.");
+                "This recording is open in another BadgeHQ Chatterino process.");
         }
         session->openDatabase();
         if (fresh)

@@ -66,7 +66,8 @@ QString platformKey()
 
 QString savedClientId()
 {
-    QSettings settings(QStringLiteral("Moltorino"), QStringLiteral("Moltorino7"));
+    QSettings settings(QStringLiteral("BadgeHQ"),
+                       QStringLiteral("BadgeHQChatterino"));
     auto id = settings.value(QStringLiteral("presence/clientInstanceId"))
                   .toString()
                   .trimmed();

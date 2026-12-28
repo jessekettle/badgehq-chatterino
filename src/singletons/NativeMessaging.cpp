@@ -55,7 +55,7 @@ const Config FIREFOX{
 #ifdef Q_OS_WIN
     .fileName = u"native-messaging-manifest-firefox.json"_s,
     .registryKey =
-        u"HKCU\\Software\\Mozilla\\NativeMessagingHosts\\com.chatterino.chatterino"_s,
+        u"HKCU\\Software\\Mozilla\\NativeMessagingHosts\\xyz.badgehq.chatterino"_s,
 #elif defined(Q_OS_MACOS)
     .browserDirectory = u"~/Library/Application Support/Mozilla"_s,
     .nmDirectory = u"NativeMessagingHosts"_s,
@@ -69,7 +69,7 @@ const Config CHROME{
 #ifdef Q_OS_WIN
     .fileName = u"native-messaging-manifest-chrome.json"_s,
     .registryKey =
-        u"HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\com.chatterino.chatterino"_s,
+        u"HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\xyz.badgehq.chatterino"_s,
 #elif defined(Q_OS_MACOS)
     .browserDirectory = u"~/Library/Application Support/Google/Chrome/"_s,
     .nmDirectory = u"NativeMessagingHosts"_s,
@@ -92,14 +92,14 @@ void registerNmManifest([[maybe_unused]] const Paths &paths,
 #else
     std::ignore =
         writeManifestTo(config.browserDirectory, config.nmDirectory,
-                        u"com.chatterino.chatterino.json"_s, document);
+                        u"xyz.badgehq.chatterino.json"_s, document);
 #endif
 }
 
 QJsonObject buildBaseDocument()
 {
     return QJsonObject{
-        {u"name"_s, "com.chatterino.chatterino"_L1},
+        {u"name"_s, "xyz.badgehq.chatterino"_L1},
         {u"description"_s, "Browser interaction with chatterino."_L1},
         {u"path"_s, QCoreApplication::applicationFilePath()},
         {u"type"_s, "stdio"_L1},

@@ -1,0 +1,130 @@
+#include "widgets/settingspages/BadgeHQPage.hpp"
+
+#include "Application.hpp"
+#include "providers/badgehq/BadgeHQBadges.hpp"
+#include "singletons/Settings.hpp"
+#include "widgets/settingspages/GeneralPageView.hpp"
+#include "widgets/settingspages/SettingWidget.hpp"
+
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QStringList>
+#include <QVBoxLayout>
+
+namespace chatterino {
+
+BadgeHQPage::BadgeHQPage()
+{
+    auto *y = new QVBoxLayout;
+    auto *x = new QHBoxLayout;
+    this->view_ = GeneralPageView::withNavigation(this);
+    x->addWidget(this->view_);
+    auto *z = new QFrame;
+    z->setLayout(x);
+    y->addWidget(z);
+    this->setLayout(y);
+
+    this->initLayout(*this->view_);
+}
+
+bool BadgeHQPage::filterElements(const QString &query)
+{
+    return this->view_->filterElements(query) || query.isEmpty();
+}
+
+void BadgeHQPage::initLayout(GeneralPageView &layout)
+{
+    auto &s = *getSettings();
+
+    layout.addTitle("Badges");
+    SettingWidget::checkbox("Show every badge from BadgeHQ",
+                            s.badgehqChatBadges)
+        ->addKeywords({"badgehq", "badges", "sources"})
+        ->setTooltip("Shows badges from every source BadgeHQ supports, in the "
+                     "order each person picked on badgehq.xyz. When off, only "
+                     "the badges chosen in General are shown.")
+        ->addTo(layout);
+
+    layout.addTitle("Sources");
+    auto *box = new QWidget;
+    this->sources_ = new QVBoxLayout(box);
+    this->sources_->setContentsMargins(0, 0, 0, 0);
+
+    QStringList keywords{"badges", "sources", "homies supporter"};
+    if (const auto *badges = getApp()->getBadgeHQBadges())
+    {
+        const auto snapshot = badges->snapshot();
+        for (const auto &source : snapshot->sources())
+        {
+            keywords.append(source.name);
+        }
+    }
+    layout.addWidget(box, keywords);
+    s.badgehqChatBadges.connect(
+        [box](bool enabled) {
+            box->setEnabled(enabled);
+        },
+        this->managedConnections_);
+
+    this->addSources();
+    if (auto *badges = getApp()->getBadgeHQBadges())
+    {
+        // the list might not be here yet, or get new sources
+        this->managedConnections_.managedConnect(badges->badgesUpdated, [this] {
+            this->addSources();
+        });
+    }
+
+    SettingWidget::checkbox("StreamNook Member", s.badgehqStreamNookMember)
+        ->conditionallyEnabledBy(s.badgehqChatBadges)
+        ->setTooltip("The badge every StreamNook user gets")
+        ->addTo(layout);
+
+    layout.addTitle("Animations");
+    SettingWidget::checkbox("Smooth animations", s.smoothAnimations)
+        ->addTo(layout);
+    SettingWidget::checkbox("Animate chat input", s.animateChatInput)
+        ->addTo(layout);
+
+    layout.addStretch();
+}
+
+void BadgeHQPage::addSources()
+{
+    this->addSource("badgehq", "BadgeHQ");
+
+    const auto *badges = getApp()->getBadgeHQBadges();
+    if (badges == nullptr)
+    {
+        return;
+    }
+    const auto snapshot = badges->snapshot();
+    for (const auto &source : snapshot->sources())
+    {
+        if (!source.enabled)
+        {
+            continue;
+        }
+        this->addSource(source.id, source.name);
+        if (source.id == u"homies")
+        {
+            this->addSource("homies-sup", "Homies Supporter");
+        }
+    }
+}
+
+void BadgeHQPage::addSource(const QString &id, const QString &name)
+{
+    if (this->added_.contains(id))
+    {
+        return;
+    }
+    this->added_.insert(id);
+    SettingWidget::customCheckbox(name, BadgeHQBadges::isSourceOn(id),
+                                  [id](bool on) {
+                                      BadgeHQBadges::setSourceOn(id, on);
+                                  })
+        ->addToLayout(this->sources_);
+}
+
+}  // namespace chatterino

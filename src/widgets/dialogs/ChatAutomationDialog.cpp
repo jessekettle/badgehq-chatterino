@@ -300,7 +300,7 @@ constexpr AutomationVariable AUTOMATION_VARIABLES[]{
      "The number of seconds since the Unix epoch."},
     {"Rule count", "{count}",
      "Counts uses of this rule across its channels. Kept after restarting "
-     "Moltorino."},
+     "BadgeHQ Chatterino."},
 };
 
 QString accessText(ChatAutomationAccess access)
@@ -924,7 +924,7 @@ ChatAutomationDialog::ChatAutomationDialog(QString initialChannel,
     this->runInBackground_->setObjectName(QStringLiteral("runInBackground"));
     this->runInBackground_->setChecked(this->initialBackground_);
     this->runInBackground_->setToolTip(
-        QStringLiteral("Keep rules active while Moltorino is minimized or "
+        QStringLiteral("Keep rules active while BadgeHQ Chatterino is minimized or "
                        "another app is focused."));
     globalGrid->addWidget(this->runInBackground_, 1, 0, 1, 2);
 
@@ -1152,7 +1152,7 @@ ChatAutomationDialog::ChatAutomationDialog(QString initialChannel,
     this->action_->addItem(
         QStringLiteral("Reply to message"),
         static_cast<int>(ChatAutomationAction::ReplyToMessage));
-    this->action_->addItem(QStringLiteral("Run Moltorino command"),
+    this->action_->addItem(QStringLiteral("Run BadgeHQ Chatterino command"),
                            static_cast<int>(ChatAutomationAction::RunCommand));
     this->useBotBadge_ =
         new QCheckBox(QStringLiteral("Use bot badge"), responseSection);

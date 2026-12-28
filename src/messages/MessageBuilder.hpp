@@ -307,6 +307,10 @@ private:
     void appendJilChatBadges(const QString &userID);
     void appendWydiosBadges(const QString &userID);
     void appendBadgeHQBadges(const QString &userID);
+    /// Every source BadgeHQ supports, in the order the user picked there
+    void appendBadgeHQChatBadges(TwitchChannel *twitchChannel,
+                                 const QString &userID, bool isCurrentUser,
+                                 size_t firstBadge);
     void appendBttvBadges(const QString &userID);
     void appendSeventvBadges(const QString &userID);
     void appendHomiesBadges(const QString &userID, bool senderIsCurrentUser);

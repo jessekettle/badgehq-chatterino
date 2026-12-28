@@ -8,7 +8,6 @@
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "common/Version.hpp"
-#include "providers/moltorino/MoltorinoUpdater.hpp"
 #include "singletons/Paths.hpp"
 #include "util/Expected.hpp"
 #include "util/LayoutCreator.hpp"
@@ -64,8 +63,7 @@ AboutPage::AboutPage()
 
             QString buildString = version.fullVersion();
             buildString +=
-                " (<a href=\"https://www.twitch.tv/moltobenne_\">MoltoBenne's "
-                "version</a>)";
+                " (<a href=\"https://www.badgehq.xyz\">badgehq.xyz</a>)";
             buildString += " built with " % version.buildTags().join(", ");
 
             QString string = buildString % "<br>" % version.runningString();
@@ -95,17 +93,15 @@ AboutPage::AboutPage()
             label->setOpenExternalLinks(true);
             label->setTextInteractionFlags(Qt::TextBrowserInteraction);
 
-            const auto internalBuild =
-                version.internalVersion().toHtmlEscaped();
-            const auto buildText =
-                QString("<a href=\"patch-notes\">What is new in %1</a>")
-                    .arg(internalBuild);
-            auto buildLabel = vbox.emplace<QLabel>(buildText);
-            buildLabel->setTextInteractionFlags(Qt::TextBrowserInteraction);
-            QObject::connect(buildLabel.getElement(), &QLabel::linkActivated,
-                             this, [](const QString &) {
-                                 getMoltorinoUpdater()->showFullChangelog();
-                             });
+            auto basedOn = vbox.emplace<QLabel>(
+                QString("Based on <a href=\"https://moltorino.com\">Moltorino"
+                        "</a> %1 by <a href=\"https://www.twitch.tv/"
+                        "moltobenne_\">MoltoBenne</a> and <a href=\"https://"
+                        "github.com/SevenTV/chatterino7\">Chatterino7</a>.")
+                    .arg(version.internalVersion().toHtmlEscaped()));
+            basedOn->setWordWrap(true);
+            basedOn->setOpenExternalLinks(true);
+            basedOn->setTextInteractionFlags(Qt::TextBrowserInteraction);
         }
 
         auto aboutChatterino = layout.emplace<QGroupBox>("About Chatterino...");
@@ -336,7 +332,7 @@ void AboutPage::addLicense(QFormLayout *form, const QString &name,
                     BaseWindow::BoundsCheckOnShow,
                 },
                 parent);
-            window->setWindowTitle("Chatterino - License for " + name);
+            window->setWindowTitle("BadgeHQ Chatterino - License for " + name);
             window->setAttribute(Qt::WA_DeleteOnClose);
             auto *layout = new QVBoxLayout();
             auto *edit = new QTextEdit;

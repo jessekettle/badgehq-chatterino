@@ -6,6 +6,7 @@
 
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/helper/SettingsTheme.hpp"
+#include "widgets/helper/Transitions.hpp"
 #include "widgets/settingspages/SettingsPage.hpp"
 
 #include <QPainter>
@@ -34,7 +35,7 @@ SettingsDialogTab::SettingsDialogTab(SettingsDialog *_dialog,
     this->themeChangedEvent();
 }
 
-void SettingsDialogTab::setSelected(bool _selected)
+void SettingsDialogTab::setSelected(bool _selected, bool animate)
 {
     if (this->selected_ == _selected)
     {
@@ -43,6 +44,10 @@ void SettingsDialogTab::setSelected(bool _selected)
 
     //    height: <checkbox-size>px;
 
+    if (animate)
+    {
+        transitions::fadeChange(this);
+    }
     this->selected_ = _selected;
     this->themeChangedEvent();
     this->update();

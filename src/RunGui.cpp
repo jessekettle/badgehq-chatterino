@@ -71,7 +71,7 @@ QString guiActivationServerName(const Paths &paths)
 #endif
     const auto hash =
         QCryptographicHash::hash(identity, QCryptographicHash::Sha256);
-    return QStringLiteral("moltorino-gui-activate-%1")
+    return QStringLiteral("badgehq-chatterino-gui-activate-%1")
         .arg(QString::fromLatin1(hash.toHex().left(24)));
 }
 
@@ -132,7 +132,7 @@ std::unique_ptr<QLocalServer> createGuiActivationServer(const Paths &paths)
             if (!server->listen(serverName))
             {
                 qCWarning(chatterinoApp)
-                    << "Failed to listen for Moltorino activation requests:"
+                    << "Failed to listen for BadgeHQ Chatterino activation requests:"
                     << server->errorString();
                 return nullptr;
             }
@@ -140,7 +140,7 @@ std::unique_ptr<QLocalServer> createGuiActivationServer(const Paths &paths)
         else
         {
             qCDebug(chatterinoApp)
-                << "Moltorino activation server already exists.";
+                << "BadgeHQ Chatterino activation server already exists.";
             return nullptr;
         }
     }
@@ -176,8 +176,8 @@ void installCustomPalette()
     dark.setColor(QPalette::Button, QColor(70, 70, 70));
     dark.setColor(QPalette::ButtonText, Qt::white);
     dark.setColor(QPalette::BrightText, Qt::red);
-    dark.setColor(QPalette::Link, QColor(42, 130, 218));
-    dark.setColor(QPalette::Highlight, QColor(42, 130, 218));
+    dark.setColor(QPalette::Link, QColor(169, 112, 255));
+    dark.setColor(QPalette::Highlight, QColor(145, 71, 255));
     dark.setColor(QPalette::HighlightedText, Qt::white);
     dark.setColor(QPalette::PlaceholderText, QColor(127, 127, 127));
 

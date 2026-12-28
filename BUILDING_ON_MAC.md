@@ -25,7 +25,7 @@ Local dev machines for testing are available on Apple Silicon on macOS 13.
 1. Build:  
    `make`
 
-Your binary can now be found under `bin/Moltorino7.app/Contents/MacOS/Moltorino7`.
+Your binary can now be found under `bin/BadgeHQChatterino.app/Contents/MacOS/BadgeHQChatterino`.
 
 ### Other building methods
 

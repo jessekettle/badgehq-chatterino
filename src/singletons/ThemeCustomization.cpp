@@ -1927,6 +1927,43 @@ std::optional<ThemeCustomizationProfile> builtInCustomizationProfile(
     QStringView id)
 {
     ThemeCustomizationProfile profile;
+    if (id == u"badgehq")
+    {
+        auto base = builtInCustomizationProfile(u"moltorino-midnight");
+        if (!base)
+        {
+            return std::nullopt;
+        }
+        profile = std::move(*base);
+        profile.name = u"BadgeHQ"_s;
+        profile.background = QColor(u"#0c0b10"_s);
+        profile.chatBackground = QColor(u"#100e16"_s);
+        profile.surface = QColor(u"#1c1829"_s);
+        profile.raisedSurface = QColor(u"#221c31"_s);
+        profile.text = QColor(u"#efedf5"_s);
+        profile.chatText = profile.text;
+        profile.mutedText = QColor(u"#a49cb9"_s);
+        profile.systemText = QColor(u"#bdb7cc"_s);
+        profile.timestampText = profile.systemText;
+        profile.accent = QColor(u"#a970ff"_s);
+        profile.chatBorderColor = QColor(u"#8d82a8"_s);
+        profile.alternateMessageOpacity = 90;
+        profile.alternateMessageContrast = 100;
+
+        // Colors the generator can't derive from the palette
+        profile.originalGeneratedColors =
+            buildCustomizedTheme(profile).value(u"colors"_s).toObject();
+        const QJsonObject rows{{u"alternate"_s, u"#1b1727"_s}};
+        const QJsonObject link{{u"link"_s, u"#c9a6ff"_s}};
+        const QJsonObject header{{u"focusedText"_s, u"#a970ff"_s}};
+        profile.originalColors = QJsonObject{
+            {u"messages"_s, QJsonObject{{u"backgrounds"_s, rows},
+                                        {u"textColors"_s, link}}},
+            {u"overlayMessages"_s, QJsonObject{{u"textColors"_s, link}}},
+            {u"splits"_s, QJsonObject{{u"header"_s, header}}},
+        };
+        return profile;
+    }
     if (id == u"moltorino-midnight")
     {
         profile.useThemeFonts = false;

@@ -58,6 +58,7 @@ void flushClipboard()
     }
 }
 
+const QString RUN_VALUE = u"BadgeHQChatterino"_s;
 const QString RUN_KEY =
     uR"(HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run)"_s;
 
@@ -83,7 +84,7 @@ QString windowsStartupCommand(const QString &exePath)
 
 void repairStartupRegistration(QSettings &settings, const QString &exePath)
 {
-    const auto command = settings.value("Chatterino").toString();
+    const auto command = settings.value(RUN_VALUE).toString();
     const auto arguments = QProcess::splitCommand(command);
     const QFileInfo executable(exePath);
     const auto replacement = windowsStartupCommand(exePath);
@@ -102,7 +103,7 @@ void repairStartupRegistration(QSettings &settings, const QString &exePath)
     {
         return;
     }
-    settings.setValue("Chatterino", replacement);
+    settings.setValue(RUN_VALUE, replacement);
 }
 
 }
@@ -123,7 +124,7 @@ bool isRegisteredForStartup()
 {
     QSettings settings(RUN_KEY, QSettings::NativeFormat);
 
-    return !settings.value("Chatterino").toString().isEmpty();
+    return !settings.value(RUN_VALUE).toString().isEmpty();
 }
 
 void setRegisteredForStartup(bool isRegistered)
@@ -138,13 +139,13 @@ void setRegisteredForStartup(bool isRegistered)
 
     if (isRegistered)
     {
-        settings.setValue("Chatterino",
+        settings.setValue(RUN_VALUE,
                           detail::windowsStartupCommand(
                               QCoreApplication::applicationFilePath()));
     }
     else
     {
-        settings.remove("Chatterino");
+        settings.remove(RUN_VALUE);
     }
 }
 

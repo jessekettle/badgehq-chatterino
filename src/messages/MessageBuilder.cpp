@@ -24,6 +24,7 @@
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/badgehq/BadgeHQChatBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
@@ -3678,6 +3679,14 @@ void MessageBuilder::appendUserBadges(Communi::TagsRef tags,
     const auto firstVanityBadge = this->message().elements.size();
     this->appendTwitchBadges(tags, twitchChannel);
 
+    if (const auto *badgehq = getApp()->getBadgeHQBadges();
+        badgehq != nullptr && badgehq->replacesProviders())
+    {
+        this->appendBadgeHQChatBadges(twitchChannel, userID, isCurrentUser,
+                                      firstVanityBadge);
+        return;
+    }
+
     this->appendChatterinoBadges(userID);
     this->appendFfzBadges(twitchChannel, userID);
     this->appendFfzApBadge(userID);
@@ -3972,6 +3981,56 @@ void MessageBuilder::appendBadgeHQBadges(const QString &userID)
         this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeBadgeHQ);
         this->message().externalBadges.emplace_back(badge->name.string);
     }
+}
+
+void MessageBuilder::appendBadgeHQChatBadges(TwitchChannel *twitchChannel,
+                                             const QString &userID,
+                                             bool isCurrentUser,
+                                             size_t firstBadge)
+{
+    auto &elements = this->message().elements;
+    auto row = std::make_unique<BadgeHQBadgesElement>(ChatBadgeUser{
+        .userID = userID,
+        .login = this->message().loginName,
+        .isCurrentUser = isCurrentUser,
+    });
+
+    // The chosen Twitch badge is sorted in with the others, badges from the
+    // channel stay in front
+    std::vector<QString> setIDs;
+    for (auto i = firstBadge; i < elements.size(); ++i)
+    {
+        const auto *badge =
+            dynamic_cast<const BadgeElement *>(elements[i].get());
+        setIDs.push_back(badge == nullptr
+                             ? QString{}
+                             : badge->twitchBadgeSetID().value_or(QString{}));
+    }
+    if (const auto chosen = badgehq::chosenTwitchBadge(setIDs))
+    {
+        const auto it =
+            elements.begin() + static_cast<ptrdiff_t>(firstBadge + *chosen);
+        row->addExtra(QStringLiteral("twitch"), std::move(*it));
+        elements.erase(it);
+    }
+
+    for (const auto &badge : ffzChannelChatBadges(twitchChannel, userID))
+    {
+        row->addExtra(badge.provider,
+                      std::make_unique<FfzBadgeElement>(
+                          badge.emote, badge.flag, badge.background));
+    }
+
+    for (const auto &badge : row->badges())
+    {
+        if (badge.emote && badge.provider != u"twitch")
+        {
+            /// e.g. "bttv:BetterTTV Pro"
+            this->message().externalBadges.emplace_back(
+                badge.emote->name.string);
+        }
+    }
+    elements.push_back(std::move(row));
 }
 
 void MessageBuilder::appendSeventvBadges(const QString &userID)

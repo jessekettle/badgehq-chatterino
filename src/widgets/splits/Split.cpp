@@ -47,6 +47,7 @@
 #include "widgets/helper/PollBanner.hpp"
 #include "widgets/helper/ResizingTextEdit.hpp"
 #include "widgets/helper/SearchPopup.hpp"
+#include "widgets/helper/Transitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/OverlayWindow.hpp"
 #include "widgets/Scrollbar.hpp"
@@ -166,7 +167,7 @@ void showTutorialVideo(QWidget *parent, const QString &source,
             BaseWindow::BoundsCheckOnShow,
         },
         parent);
-    window->setWindowTitle("Chatterino - " + title);
+    window->setWindowTitle("BadgeHQ Chatterino - " + title);
     window->setAttribute(Qt::WA_DeleteOnClose);
     auto *layout = new QVBoxLayout();
     layout->addWidget(new QLabel(description));
@@ -1215,7 +1216,7 @@ void Split::addShortcuts()
          [](const std::vector<QString> &) -> QString {
              auto *popup = new DebugPopup;
              popup->setAttribute(Qt::WA_DeleteOnClose);
-             popup->setWindowTitle("Chatterino - Debug popup");
+             popup->setWindowTitle("BadgeHQ Chatterino - Debug popup");
              popup->show();
              return "";
          }},
@@ -2614,6 +2615,8 @@ ChannelPtr Split::getSelectedChannel() const
 
 void Split::setChannel(IndirectChannel newChannel)
 {
+    transitions::fadeChange(this->view_);
+
     this->channel_ = newChannel;
 
     const bool isAutoMod =

@@ -64,7 +64,7 @@ QByteArray browserPage(QStringView heading, QStringView detail)
 {
     const auto html =
         u"<!doctype html><meta charset=utf-8><meta name=color-scheme "
-        u"content=\"dark light\"><title>Moltorino YouTube</title>"
+        u"content=\"dark light\"><title>BadgeHQ Chatterino YouTube</title>"
         u"<style>body{font:16px system-ui;max-width:560px;margin:12vh auto;"
         u"padding:28px;background:#101010;color:#eee;border:1px solid #333;"
         u"border-radius:12px}h1{font-size:22px}p{line-height:1.5;color:#bbb}"
@@ -169,7 +169,7 @@ private:
         if (this->handled_ || request.method != u"GET"_s)
         {
             return {405, browserPage(u"Request rejected"_s,
-                                     u"Return to Moltorino and try again."_s)};
+                                     u"Return to BadgeHQ Chatterino and try again."_s)};
         }
 
         const QUrl callbackUrl(u"http://127.0.0.1"_s + request.target);
@@ -221,7 +221,7 @@ private:
                 this->fail(u"Google returned no authorization code."_s);
             });
             return {400, browserPage(u"Login failed"_s,
-                                     u"Return to Moltorino and try again."_s)};
+                                     u"Return to BadgeHQ Chatterino and try again."_s)};
         }
 
         this->setParent(QCoreApplication::instance());

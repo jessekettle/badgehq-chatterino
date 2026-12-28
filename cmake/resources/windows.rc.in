@@ -15,14 +15,14 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "ProductName",      "Moltorino"
+            VALUE "ProductName",      "BadgeHQ Chatterino"
             VALUE "ProductVersion",   "@PROJECT_VERSION@"
-            VALUE "CompanyName",      "MoltoBenne, https://github.com/MoltoBenne/Moltorino"
-            VALUE "FileDescription",  "Moltorino"
+            VALUE "CompanyName",      "BadgeHQ, https://www.badgehq.xyz"
+            VALUE "FileDescription",  "BadgeHQ Chatterino"
             VALUE "FileVersion",      "@PROJECT_VERSION@"
             VALUE "SpecialBuild",     "@GIT_COMMIT@"
-            VALUE "InternalName",     "Moltorino7"
-            VALUE "OriginalFilename", "Moltorino7.exe"
+            VALUE "InternalName",     "BadgeHQChatterino"
+            VALUE "OriginalFilename", "BadgeHQChatterino.exe"
             VALUE "LegalCopyright",   "Project contributors 2016-@CURRENT_YEAR@"
             VALUE "Licence",          "MIT"
         END
