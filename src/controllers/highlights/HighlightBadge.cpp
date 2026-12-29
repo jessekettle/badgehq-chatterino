@@ -15,10 +15,10 @@ bool HighlightBadge::operator==(const HighlightBadge &other) const
 {
     return std::tie(this->badgeName_, this->displayName_, this->showInMentions_,
                     this->hasSound_, this->hasAlert_, this->soundUrl_,
-                    this->color_) ==
+                    this->color_, this->enabled_) ==
            std::tie(other.badgeName_, other.displayName_, other.showInMentions_,
                     other.hasSound_, other.hasAlert_, other.soundUrl_,
-                    other.color_);
+                    other.color_, other.enabled_);
 }
 
 HighlightBadge::HighlightBadge(const QString &badgeName,
@@ -79,6 +79,10 @@ bool HighlightBadge::hasSound() const
 
 bool HighlightBadge::isMatch(const TwitchBadge &badge) const
 {
+    if (!this->enabled_)
+    {
+        return false;
+    }
     if (this->isMulti_)
     {
         for (const auto &id : this->badges_)
@@ -121,6 +125,23 @@ const QUrl &HighlightBadge::getSoundUrl() const
 const std::shared_ptr<QColor> HighlightBadge::getColor() const
 {
     return this->color_;
+}
+
+bool HighlightBadge::isEnabled() const
+{
+    return this->enabled_;
+}
+
+void HighlightBadge::setEnabled(bool enabled)
+{
+    this->enabled_ = enabled;
+}
+
+HighlightBadge HighlightBadge::duplicate() const
+{
+    auto copy = *this;
+    copy.color_ = std::make_shared<QColor>(*this->color_);
+    return copy;
 }
 
 }

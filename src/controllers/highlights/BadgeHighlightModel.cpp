@@ -29,7 +29,7 @@ HighlightBadge BadgeHighlightModel::getItemFromRow(
     *highlightColor =
         row[Column::Color]->data(Qt::DecorationRole).value<QColor>();
 
-    return HighlightBadge{
+    HighlightBadge badge{
         original.badgeName(),
         row[Column::Badge]->data(Qt::DisplayRole).toString(),
         row[Column::ShowInMentions]->data(Qt::CheckStateRole).toBool(),
@@ -37,6 +37,9 @@ HighlightBadge BadgeHighlightModel::getItemFromRow(
         row[Column::PlaySound]->data(Qt::CheckStateRole).toBool(),
         row[Column::SoundPath]->data(Qt::UserRole).toString(),
         highlightColor};
+    badge.setEnabled(
+        row[Column::Badge]->data(Qt::CheckStateRole).toBool());
+    return badge;
 }
 
 void BadgeHighlightModel::getRowFromItem(const HighlightBadge &item,
@@ -46,6 +49,10 @@ void BadgeHighlightModel::getRowFromItem(const HighlightBadge &item,
     using Column = BadgeHighlightModel::Column;
 
     setStringItem(row[Column::Badge], item.displayName(), false, true);
+    row[Column::Badge]->setFlags(row[Column::Badge]->flags() |
+                                 Qt::ItemIsUserCheckable);
+    row[Column::Badge]->setCheckState(item.isEnabled() ? Qt::Checked
+                                                       : Qt::Unchecked);
     setBoolItem(row[Column::ShowInMentions], item.showInMentions());
     setBoolItem(row[Column::FlashTaskbar], item.hasAlert());
     setBoolItem(row[Column::PlaySound], item.hasSound());

@@ -65,6 +65,12 @@ public:
     const QString &getMatchPaintID() const;
     const HighlightChannelScope &getChannelScope() const;
 
+    bool isEnabled() const;
+    void setEnabled(bool enabled);
+
+    /// A copy with its own colors, the normal copy shares them
+    HighlightPhrase duplicate() const;
+
     static QColor FALLBACK_HIGHLIGHT_COLOR;
 
     static QColor FALLBACK_SELF_MESSAGE_HIGHLIGHT_COLOR;
@@ -94,6 +100,7 @@ private:
     HighlightMatchStyle matchStyle_{HighlightMatchStyle::Outline};
     QString matchPaintID_;
     HighlightChannelScope channelScope_;
+    bool enabled_ = true;
     QRegularExpression regex_;
 };
 
@@ -116,6 +123,7 @@ struct Serialize<chatterino::HighlightPhrase> {
     {
         rapidjson::Value ret(rapidjson::kObjectType);
 
+        chatterino::rj::set(ret, "enabled", value.isEnabled(), a);
         chatterino::rj::set(ret, "pattern", value.getPattern(), a);
         chatterino::rj::set(ret, "showInMentions", value.showInMentions(), a);
         chatterino::rj::set(ret, "alert", value.hasAlert(), a);
@@ -162,6 +170,7 @@ struct Deserialize<chatterino::HighlightPhrase> {
             return constructError();
         }
 
+        bool _enabled = true;
         QString _pattern;
         bool _showInMentions = true;
         bool _hasAlert = true;
@@ -176,6 +185,7 @@ struct Deserialize<chatterino::HighlightPhrase> {
         QString channelScope;
         std::vector<QString> encodedChannelTargets;
 
+        chatterino::rj::getSafe(value, "enabled", _enabled);
         chatterino::rj::getSafe(value, "pattern", _pattern);
         chatterino::rj::getSafe(value, "showInMentions", _showInMentions);
         chatterino::rj::getSafe(value, "alert", _hasAlert);
@@ -270,12 +280,14 @@ struct Deserialize<chatterino::HighlightPhrase> {
             _matchColor = chatterino::defaultHighlightMatchColor(_color);
         }
 
-        return chatterino::HighlightPhrase(
+        auto phrase = chatterino::HighlightPhrase(
             _pattern, _showInMentions, _hasAlert, _hasSound, _isRegex,
             _isCaseSensitive, _soundUrl, _color, _matchColor,
             chatterino::highlightMatchStyleFromName(matchStyle), matchPaintID,
             chatterino::HighlightChannelScope{
                 scopeMode, std::move(channelTargets)});
+        phrase.setEnabled(_enabled);
+        return phrase;
     }
 };
 

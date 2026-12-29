@@ -488,6 +488,16 @@ private:
     }
 
 public:
+    /// Nothing for the automatic rows
+    std::optional<int> getItemIndex(int row)
+    {
+        if (row < 0 || row >= static_cast<int>(this->rows_.size()) ||
+            this->rows_[row].isCustomRow)
+        {
+            return std::nullopt;
+        }
+        return this->getVectorIndexFromModelIndex(row);
+    }
 
     int getModelIndexFromVectorIndex(int vectorIndex) const
     {

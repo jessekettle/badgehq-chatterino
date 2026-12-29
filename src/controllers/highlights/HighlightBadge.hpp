@@ -43,6 +43,12 @@ public:
     const QUrl &getSoundUrl() const;
     const std::shared_ptr<QColor> getColor() const;
 
+    bool isEnabled() const;
+    void setEnabled(bool enabled);
+
+    /// A copy with its own colors, the normal copy shares them
+    HighlightBadge duplicate() const;
+
     static QColor FALLBACK_HIGHLIGHT_COLOR;
 
 private:
@@ -55,6 +61,7 @@ private:
     bool hasSound_;
     QUrl soundUrl_;
     std::shared_ptr<QColor> color_;
+    bool enabled_ = true;
 
     bool isMulti_;
     bool hasVersions_;
@@ -71,6 +78,7 @@ struct Serialize<chatterino::HighlightBadge> {
     {
         rapidjson::Value ret(rapidjson::kObjectType);
 
+        chatterino::rj::set(ret, "enabled", value.isEnabled(), a);
         chatterino::rj::set(ret, "name", value.badgeName(), a);
         chatterino::rj::set(ret, "displayName", value.displayName(), a);
         chatterino::rj::set(ret, "showInMentions", value.showInMentions(), a);
@@ -96,6 +104,7 @@ struct Deserialize<chatterino::HighlightBadge> {
                                               false, false, "", QColor());
         }
 
+        bool _enabled = true;
         QString _name;
         QString _displayName;
         bool _showInMentions = false;
@@ -104,6 +113,7 @@ struct Deserialize<chatterino::HighlightBadge> {
         QString _soundUrl;
         QString encodedColor;
 
+        chatterino::rj::getSafe(value, "enabled", _enabled);
         chatterino::rj::getSafe(value, "name", _name);
         chatterino::rj::getSafe(value, "displayName", _displayName);
         chatterino::rj::getSafe(value, "showInMentions", _showInMentions);
@@ -118,9 +128,11 @@ struct Deserialize<chatterino::HighlightBadge> {
             _color = chatterino::HighlightBadge::FALLBACK_HIGHLIGHT_COLOR;
         }
 
-        return chatterino::HighlightBadge(_name, _displayName, _showInMentions,
-                                          _hasAlert, _hasSound, _soundUrl,
-                                          _color);
+        chatterino::HighlightBadge badge(_name, _displayName, _showInMentions,
+                                         _hasAlert, _hasSound, _soundUrl,
+                                         _color);
+        badge.setEnabled(_enabled);
+        return badge;
     }
 };
 

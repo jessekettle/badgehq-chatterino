@@ -372,6 +372,10 @@ void rebuildMessageHighlights(Settings &settings,
     auto messageHighlights = settings.highlightedMessages.readOnly();
     for (const auto &highlight : *messageHighlights)
     {
+        if (!highlight.isEnabled())
+        {
+            continue;
+        }
         if (settings.displaySevenTVPaints &&
             SeventvPaints::isValidPaintID(highlight.getMatchPaintID()))
         {
@@ -518,6 +522,10 @@ void rebuildUserHighlights(Settings &settings,
 
     for (const auto &highlight : *userHighlights)
     {
+        if (!highlight.isEnabled())
+        {
+            continue;
+        }
         checks.emplace_back(HighlightCheck{
             [highlight](const auto &args, const auto &twitchBadges,
                         const auto &senderName, const auto &originalMessage,
@@ -561,6 +569,10 @@ void rebuildBadgeHighlights(Settings &settings,
 
     for (const auto &highlight : *badgeHighlights)
     {
+        if (!highlight.isEnabled())
+        {
+            continue;
+        }
         checks.emplace_back(HighlightCheck{
             [highlight](const auto &args, const auto &twitchBadges,
                         const auto &senderName, const auto &originalMessage,

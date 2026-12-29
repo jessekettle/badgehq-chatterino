@@ -30,6 +30,8 @@ public:
     pajlada::Signals::NoArgSignal addButtonPressed;
 
     void addCustomButton(QWidget *widget);
+    /// Goes right after the Add button
+    void addButtonAfterAdd(QWidget *widget);
     void addRegexHelpLink();
 
     bool filterSearchResults(const QString &query,

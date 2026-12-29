@@ -1,0 +1,75 @@
+#include "controllers/highlights/HighlightBadge.hpp"
+#include "controllers/highlights/HighlightModel.hpp"
+#include "controllers/highlights/HighlightPhrase.hpp"
+#include "providers/twitch/TwitchBadge.hpp"
+#include "Test.hpp"
+
+#include <rapidjson/document.h>
+
+using namespace chatterino;
+
+namespace {
+
+HighlightPhrase makePhrase()
+{
+    return {"badge", true,        true,        true,
+            false,   false,       "file:///ping.wav",
+            QColor(1, 2, 3), QColor(4, 5, 6)};
+}
+
+template <typename T>
+T saveAndLoad(const T &value)
+{
+    rapidjson::Document doc;
+    const auto saved =
+        pajlada::Serialize<T>::get(value, doc.GetAllocator());
+    bool error = false;
+    return pajlada::Deserialize<T>::get(saved, &error);
+}
+
+}  // namespace
+
+TEST(HighlightToggle, offPhraseNeverMatches)
+{
+    auto phrase = makePhrase();
+    EXPECT_TRUE(phrase.isMatch("a badge"));
+    phrase.setEnabled(false);
+    EXPECT_FALSE(phrase.isMatch("a badge"));
+    EXPECT_FALSE(saveAndLoad(phrase).isEnabled());
+    phrase.setEnabled(true);
+    EXPECT_TRUE(saveAndLoad(phrase).isMatch("a badge"));
+}
+
+TEST(HighlightToggle, offBadgeNeverMatches)
+{
+    HighlightBadge badge("vip", "VIP", false, false, false, "",
+                         QColor(1, 2, 3));
+    const TwitchBadge vip("vip", "1");
+    EXPECT_TRUE(badge.isMatch(vip));
+    badge.setEnabled(false);
+    EXPECT_FALSE(badge.isMatch(vip));
+    EXPECT_FALSE(saveAndLoad(badge).isEnabled());
+}
+
+TEST(HighlightToggle, savedBeforeStaysOn)
+{
+    rapidjson::Document doc;
+    doc.Parse(R"({"pattern":"badge"})");
+    EXPECT_TRUE(
+        pajlada::Deserialize<HighlightPhrase>::get(doc, nullptr).isEnabled());
+}
+
+TEST(HighlightToggle, duplicateHasItsOwnColors)
+{
+    auto phrase = makePhrase();
+    phrase.setEnabled(false);
+    const auto copy = phrase.duplicate();
+    EXPECT_EQ(copy.getPattern(), "badge");
+    EXPECT_EQ(copy.getSoundUrl(), phrase.getSoundUrl());
+    EXPECT_FALSE(copy.isEnabled());
+
+    *phrase.getColor() = QColor(9, 9, 9);
+    *phrase.getMatchColor() = QColor(9, 9, 9);
+    EXPECT_EQ(*copy.getColor(), QColor(1, 2, 3));
+    EXPECT_EQ(*copy.getMatchColor(), QColor(4, 5, 6));
+}

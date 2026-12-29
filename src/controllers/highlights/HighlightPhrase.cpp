@@ -49,12 +49,12 @@ bool HighlightPhrase::operator==(const HighlightPhrase &other) const
                     this->hasAlert_, this->isRegex_, this->isCaseSensitive_,
                     this->soundUrl_, this->color_, this->matchColor_,
                     this->matchStyle_, this->matchPaintID_,
-                    this->channelScope_) ==
+                    this->channelScope_, this->enabled_) ==
            std::tie(other.pattern_, other.showInMentions_, other.hasSound_,
                     other.hasAlert_, other.isRegex_, other.isCaseSensitive_,
                     other.soundUrl_, other.color_, other.matchColor_,
                     other.matchStyle_, other.matchPaintID_,
-                    other.channelScope_);
+                    other.channelScope_, other.enabled_);
 }
 
 HighlightPhrase::HighlightPhrase(const QString &pattern, bool showInMentions,
@@ -164,7 +164,8 @@ bool HighlightPhrase::isValid() const
 
 bool HighlightPhrase::isMatch(const QString &subject) const
 {
-    return this->isValid() && this->regex_.match(subject).hasMatch();
+    return this->enabled_ && this->isValid() &&
+           this->regex_.match(subject).hasMatch();
 }
 
 bool HighlightPhrase::isCaseSensitive() const
@@ -225,6 +226,24 @@ const QString &HighlightPhrase::getMatchPaintID() const
 const HighlightChannelScope &HighlightPhrase::getChannelScope() const
 {
     return this->channelScope_;
+}
+
+bool HighlightPhrase::isEnabled() const
+{
+    return this->enabled_;
+}
+
+void HighlightPhrase::setEnabled(bool enabled)
+{
+    this->enabled_ = enabled;
+}
+
+HighlightPhrase HighlightPhrase::duplicate() const
+{
+    auto copy = *this;
+    copy.color_ = std::make_shared<QColor>(*this->color_);
+    copy.matchColor_ = std::make_shared<QColor>(*this->matchColor_);
+    return copy;
 }
 
 }

@@ -2166,6 +2166,49 @@ private:
     QPlainTextEdit *explanation_{};
 };
 
+/// `duplicate` gets the highlight and returns what to add below it
+template <typename T, typename Duplicate>
+void addDuplicateButton(EditableModelView *view, SignalVector<T> &items,
+                        Duplicate duplicate)
+{
+    auto *button = new QPushButton("Duplicate", view);
+    button->setToolTip("Copy the selected highlight with all its settings.");
+    button->setEnabled(false);
+    view->addButtonAfterAdd(button);
+
+    auto *table = view->getTableView();
+    auto *model = static_cast<SignalVectorModel<T> *>(view->getModel());
+    QObject::connect(table->selectionModel(),
+                     &QItemSelectionModel::currentChanged, button,
+                     [model, button](const QModelIndex &current) {
+                         button->setEnabled(
+                             model->getItemIndex(current.row()).has_value());
+                     });
+    QObject::connect(
+        button, &QPushButton::clicked, view,
+        [table, model, &items, duplicate] {
+            const auto index = model->getItemIndex(table->currentIndex().row());
+            if (!index || *index >= static_cast<int>(items.raw().size()))
+            {
+                return;
+            }
+            const std::optional<T> copy = duplicate(items.raw()[*index]);
+            if (!copy)
+            {
+                return;
+            }
+            const auto inserted = items.insert(*copy, *index + 1);
+            const auto added = model->index(
+                model->getModelIndexFromVectorIndex(inserted), 0);
+            table->setCurrentIndex(added);
+            table->scrollTo(added);
+            if (added.flags().testFlag(Qt::ItemIsEditable))
+            {
+                table->edit(added);
+            }
+        });
+}
+
 }
 
 HighlightingPage::HighlightingPage()
@@ -2186,7 +2229,8 @@ HighlightingPage::HighlightingPage()
                     "Play notification sounds and highlight messages based on "
                     "certain patterns.\n"
                     "Message highlights are prioritized over badge highlights "
-                    "and user highlights.");
+                    "and user highlights.\n"
+                    "Untick a highlight to turn it off without deleting it.");
 
                 auto *view =
                     highlights
@@ -2195,6 +2239,10 @@ HighlightingPage::HighlightingPage()
                                 ->initialized(
                                     &getSettings()->highlightedMessages))
                         .getElement();
+                addDuplicateButton(view, getSettings()->highlightedMessages,
+                                   [](const HighlightPhrase &phrase) {
+                                       return std::optional(phrase.duplicate());
+                                   });
                 this->addChannelScopeButton(view);
                 view->addRegexHelpLink();
                 view->setTitles({"Pattern", "Show in\nMentions",
@@ -2314,12 +2362,14 @@ HighlightingPage::HighlightingPage()
 
                 auto buttons = wordLists.emplace<QHBoxLayout>().withoutMargin();
                 auto add = buttons.emplace<QPushButton>("New list");
+                auto duplicate = buttons.emplace<QPushButton>("Duplicate list");
                 auto import = buttons.emplace<QPushButton>("Import");
                 auto edit = buttons.emplace<QPushButton>("Edit list");
                 auto exportButton = buttons.emplace<QPushButton>("Export list");
                 auto remove = buttons.emplace<QPushButton>("Remove list");
                 for (auto *button :
-                     {add.getElement(), import.getElement(), edit.getElement(),
+                     {add.getElement(), duplicate.getElement(),
+                      import.getElement(), edit.getElement(),
                       exportButton.getElement(), remove.getElement()})
                 {
                     button->setMinimumWidth(
@@ -2327,11 +2377,13 @@ HighlightingPage::HighlightingPage()
                 }
                 buttons->addStretch(1);
                 const auto updateSelectionButtons =
-                    [edit = edit.getElement(),
+                    [duplicate = duplicate.getElement(),
+                     edit = edit.getElement(),
                      exportButton = exportButton.getElement(),
                      remove = remove.getElement()](QTreeWidgetItem *current,
                                                    QTreeWidgetItem *) {
                         const auto hasSelection = current != nullptr;
+                        duplicate->setEnabled(hasSelection);
                         edit->setEnabled(hasSelection);
                         exportButton->setEnabled(hasSelection);
                         remove->setEnabled(hasSelection);
@@ -2339,6 +2391,10 @@ HighlightingPage::HighlightingPage()
                 QObject::connect(add.getElement(), &QPushButton::clicked, this,
                                  [this] {
                                      this->createWordList();
+                                 });
+                QObject::connect(duplicate.getElement(), &QPushButton::clicked,
+                                 this, [this] {
+                                     this->duplicateSelectedWordList();
                                  });
                 auto *importMenu = new QMenu(import.getElement());
                 auto *listFile = importMenu->addAction("Moderation list file");
@@ -2375,13 +2431,18 @@ HighlightingPage::HighlightingPage()
                     "Play notification sounds and highlight messages from "
                     "certain users.\n"
                     "User highlights are prioritized over badge highlights, "
-                    "but under message highlights.");
+                    "but under message highlights.\n"
+                    "Untick a user to turn it off without deleting it.");
                 EditableModelView *view =
                     pingUsers
                         .emplace<EditableModelView>(
                             (new UserHighlightModel(nullptr))
                                 ->initialized(&getSettings()->highlightedUsers))
                         .getElement();
+                addDuplicateButton(view, getSettings()->highlightedUsers,
+                                   [](const HighlightPhrase &user) {
+                                       return std::optional(user.duplicate());
+                                   });
 
                 this->addChannelScopeButton(view);
                 view->addRegexHelpLink();
@@ -2433,13 +2494,44 @@ HighlightingPage::HighlightingPage()
                     "Play notification sounds and highlight messages based on "
                     "user badges.\n"
                     "Badge highlights are prioritized under user and message "
-                    "highlights.");
+                    "highlights.\n"
+                    "Untick a badge to turn it off without deleting it.");
                 auto *view = badgeHighlights
                                  .emplace<EditableModelView>(
                                      (new BadgeHighlightModel(nullptr))
                                          ->initialized(
                                              &getSettings()->highlightedBadges))
                                  .getElement();
+                const auto pickBadge = [this] {
+                    QPointer<BadgePickerDialog> d =
+                        new BadgePickerDialog(availableBadges, this);
+                    const auto cleanup = qScopeGuard([d] {
+                        delete d;
+                    });
+
+                    d->setWindowTitle("Choose badge");
+                    const auto result = d->exec();
+                    return d && result == QDialog::Accepted ? d->getSelection()
+                                                            : std::nullopt;
+                };
+                // a badge can't be changed later, so it's picked first
+                addDuplicateButton(
+                    view, getSettings()->highlightedBadges,
+                    [pickBadge](HighlightBadge from)
+                        -> std::optional<HighlightBadge> {
+                        const auto s = pickBadge();
+                        if (!s)
+                        {
+                            return std::nullopt;
+                        }
+                        HighlightBadge badge(
+                            s->badgeName(), s->displayName(),
+                            from.showInMentions(), from.hasAlert(),
+                            from.hasSound(), from.getSoundUrl().toString(),
+                            *from.getColor());
+                        badge.setEnabled(from.isEnabled());
+                        return badge;
+                    });
                 view->setTitles({"Name", "Show In\nMentions", "Flash\ntaskbar",
                                  "Play\nsound", "Custom\nsound", "Color"});
                 view->getTableView()->horizontalHeader()->setSectionResizeMode(
@@ -2455,22 +2547,9 @@ HighlightingPage::HighlightingPage()
                     view->getTableView()->setColumnWidth(0, 200);
                 });
 
-                std::ignore = view->addButtonPressed.connect([this] {
-                    QPointer<BadgePickerDialog> d =
-                        new BadgePickerDialog(availableBadges, this);
-                    const auto cleanup = qScopeGuard([d] {
-                        delete d;
-                    });
-
-                    d->setWindowTitle("Choose badge");
-                    const auto result = d->exec();
-                    if (d && result == QDialog::Accepted)
+                std::ignore = view->addButtonPressed.connect([pickBadge] {
+                    if (const auto s = pickBadge())
                     {
-                        auto s = d->getSelection();
-                        if (!s)
-                        {
-                            return;
-                        }
                         getSettings()->highlightedBadges.append(
                             HighlightBadge{s->badgeName(), s->displayName(),
                                            false, false, false, "",
@@ -2995,6 +3074,29 @@ void HighlightingPage::editSelectedWordList()
     getSettings()->highlightWordLists.insert(dialog->value(), index);
     this->refreshWordLists();
     this->wordLists_->setCurrentItem(this->wordLists_->topLevelItem(index));
+}
+
+void HighlightingPage::duplicateSelectedWordList()
+{
+    const auto index = this->selectedWordListIndex();
+    const auto lists = getSettings()->highlightWordLists.readOnly();
+    if (index < 0 || index >= static_cast<int>(lists->size()))
+    {
+        return;
+    }
+
+    const auto &from = lists->at(index);
+    getSettings()->highlightWordLists.insert(
+        HighlightWordList(
+            from.name() + " copy", from.enabled(), from.terms(),
+            from.channels(), from.caseSensitive(), from.showInMentions(),
+            from.hasAlert(), from.hasSound(), from.soundUrl().toString(),
+            *from.color(), from.isRegex(), *from.matchColor(),
+            from.matchStyle(), from.matchPaintID(), from.platform()),
+        index + 1);
+    this->refreshWordLists();
+    this->wordLists_->setCurrentItem(
+        this->wordLists_->topLevelItem(index + 1));
 }
 
 void HighlightingPage::exportSelectedWordList()

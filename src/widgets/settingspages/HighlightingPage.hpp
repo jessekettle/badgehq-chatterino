@@ -47,6 +47,7 @@ private:
                                 QString suggestedName = {});
     void editSelectedWordList();
     void exportSelectedWordList();
+    void duplicateSelectedWordList();
     void removeSelectedWordList();
     int selectedWordListIndex() const;
 };

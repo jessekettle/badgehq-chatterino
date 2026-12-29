@@ -124,7 +124,7 @@ HighlightPhrase HighlightModel::getItemFromRow(
     *matchColor =
         row[Column::MatchAppearance]->data(Qt::DecorationRole).value<QColor>();
 
-    return HighlightPhrase{
+    HighlightPhrase phrase{
         row[Column::Pattern]->data(Qt::DisplayRole).toString(),
         row[Column::ShowInMentions]->data(Qt::CheckStateRole).toBool(),
         row[Column::FlashTaskbar]->data(Qt::CheckStateRole).toBool(),
@@ -142,12 +142,19 @@ HighlightPhrase HighlightModel::getItemFromRow(
             ->data(HighlightModel::MatchPaintIDRole)
             .toString(),
         channelScopeFromItem(row[Column::ChannelScope])};
+    phrase.setEnabled(
+        row[Column::Pattern]->data(Qt::CheckStateRole).toBool());
+    return phrase;
 }
 
 void HighlightModel::getRowFromItem(const HighlightPhrase &item,
                                     std::vector<QStandardItem *> &row)
 {
     setStringItem(row[Column::Pattern], item.getPattern());
+    row[Column::Pattern]->setFlags(row[Column::Pattern]->flags() |
+                                 Qt::ItemIsUserCheckable);
+    row[Column::Pattern]->setCheckState(item.isEnabled() ? Qt::Checked
+                                                       : Qt::Unchecked);
     setBoolItem(row[Column::ShowInMentions], item.showInMentions());
     setBoolItem(row[Column::FlashTaskbar], item.hasAlert());
     setBoolItem(row[Column::PlaySound], item.hasSound());
