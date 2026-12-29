@@ -29,3 +29,4 @@
 - Bugfix: Fixed a dark bar across usercards.
 - Bugfix: Fixed the settings cog sitting off centre.
 - Bugfix: Fixed some backdrops stopping short of the bottom of a usercard.
+- Bugfix: Animated badges no longer look jagged in chat.

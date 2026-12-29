@@ -149,8 +149,8 @@ QRectF drawPixmapWithOptionalSmoothing(
     chatterino::FlagsEnum<chatterino::MessageElementFlag> flags,
     bool smooth = false)
 {
-    smooth =
-        smooth || flags.has(chatterino::MessageElementFlag::BadgeMoltorino);
+    // animated badges are drawn right onto the view, which isn't smooth
+    smooth = smooth || flags.hasAny(chatterino::MessageElementFlag::Badges);
     const bool wasSmooth =
         painter.testRenderHint(QPainter::SmoothPixmapTransform);
 
@@ -1513,6 +1513,13 @@ QRegion LayeredImageLayoutElement::paintAnimated(
     const bool paintShadow = shadow != nullptr && shadow->opacity > 0;
     std::vector<std::pair<QPixmap, QRectF>> frames;
 
+    const bool wasSmooth =
+        painter.testRenderHint(QPainter::SmoothPixmapTransform);
+    if (this->getFlags().hasAny(MessageElementFlag::Badges))
+    {
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    }
+
     for (size_t i = 0; i < this->images_.size(); ++i)
     {
         auto &img = this->images_[i];
@@ -1564,6 +1571,7 @@ QRegion LayeredImageLayoutElement::paintAnimated(
             paintedRegion += target.toAlignedRect();
         }
     }
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, wasSmooth);
     if (!paintedRegion.isEmpty() && getSettings()->highlightMatchedFragments &&
         this->fragmentHighlight_)
     {
