@@ -20,6 +20,9 @@
 #include "util/AttachToConsole.hpp"
 #include "util/IpcQueue.hpp"
 #include "util/SettingsTransfer.hpp"
+#ifdef Q_OS_WIN
+#    include "util/WindowsHelper.hpp"
+#endif
 
 #ifdef Q_OS_MACOS
 #    include "util/MacOsHelpers.h"
@@ -43,6 +46,7 @@
 #    include <Velopack.hpp>
 #endif
 
+#include <cstring>
 #include <exception>
 #include <iostream>
 #include <memory>
@@ -63,6 +67,22 @@ int main(int argc, char **argv)
     catch (const std::exception &error)
     {
         std::cerr << "Velopack startup failed: " << error.what() << '\n';
+    }
+#endif
+
+#ifdef Q_OS_WIN
+    // The installer runs these and waits for them to finish
+    for (const auto *hook : {"--veloapp-install", "--veloapp-updated",
+                             "--veloapp-obsolete", "--veloapp-uninstall"})
+    {
+        if (argc > 1 && std::strcmp(argv[1], hook) == 0)
+        {
+            if (std::strcmp(hook, "--veloapp-uninstall") == 0)
+            {
+                setRegisteredForStartup(false);
+            }
+            return 0;
+        }
     }
 #endif
 

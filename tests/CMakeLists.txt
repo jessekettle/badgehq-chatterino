@@ -138,6 +138,7 @@ add_executable(badgehq-test
     ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQData.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/HighlightToggle.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/InputAnimation.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/InputEmotes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/OlderMessages.cpp
     )
 target_link_libraries(badgehq-test PRIVATE chatterino-lib gtest gmock gtest_main)

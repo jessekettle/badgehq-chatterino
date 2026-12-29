@@ -210,7 +210,7 @@ void Paths::initRootDirectory(const Modes &modes)
 #endif
 
 #ifdef Q_OS_WIN
-        path = QFileInfo(path).dir().filePath("BadgeHQChatterino");
+        path = QFileInfo(path).dir().filePath("Chatterino2");
 #endif
         return path;
     }();

@@ -3,6 +3,7 @@
 - Major: Added BadgeHQ badges to `/vanity`, and an Order tab that reorders and disables your badges on BadgeHQ.
 - Major: Chats keep loading older messages as you scroll up, as far back as the public logs go. There's a switch for it in the BadgeHQ settings.
 - Major: Changing a filter or highlight updates the messages already in chat, not just new ones.
+- Major: Emotes show up in the chat box as you type. There's a switch for it in the BadgeHQ settings.
 - Minor: Badge sources follow badgehq.xyz, so new ones show up here without an update.
 - Minor: Added Twitch, BadgeHQ and 3rd party badge buttons to usercards.
 - Minor: Added `/card <username>`, a shorter `/usercard`.

@@ -423,8 +423,11 @@ public:
     BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};
     BoolSetting moltorinoVanity = {"/badgehq/moltorinoVanity", true};
     BoolSetting badgehqEnterPicks = {"/badgehq/enterPicksSuggestion", false};
+    /// Draw finished emotes as pictures while typing
+    BoolSetting badgehqInputEmotes = {"/badgehq/inputEmotes", true};
     BoolSetting badgehqShowNews = {"/badgehq/showNews", true};
-    QStringSetting badgehqSeenNews = {"/badgehq/seenNews", ""};
+    /// The version whose changelog was shown last
+    QStringSetting badgehqSeenNews = {"/badgehq/seenVersion", ""};
     BoolSetting useCustomFfzModeratorBadges = {
         "/appearance/badges/useCustomFfzModeratorBadges", true};
     BoolSetting useCustomFfzVipBadges = {

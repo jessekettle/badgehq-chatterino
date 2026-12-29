@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "widgets/helper/InputEmotes.hpp"
+
 #include <QRegularExpression>
 #include <QString>
 #include <QSyntaxHighlighter>
@@ -38,6 +40,13 @@ public:
     InputHighlighter &operator=(InputHighlighter &&) = delete;
 
     void setChannel(const std::shared_ptr<Channel> &channel);
+    void setCheckSpelling(bool check);
+
+    /// The emote `word` turns into when it's sent
+    EmotePtr findEmote(const QString &word) const;
+    /// Hides the text of these words, the chat box draws the emotes
+    void setInputEmotes(const std::vector<InputEmote> &emotes,
+                        const QFont &font);
 
     std::vector<QString> getSpellCheckedWords(const QString &text);
 
@@ -53,8 +62,17 @@ private:
         std::invocable< const QString &, qsizetype,
                        qsizetype> auto &&cb);
 
+    struct HiddenWord {
+        int start;
+        int length;
+        QTextCharFormat format;
+    };
+
     SpellChecker &spellChecker;
     QTextCharFormat spellFmt;
+    std::vector<HiddenWord> hiddenWords;
+    bool checkSpelling = true;
+    bool isTikTok = false;
 
     std::weak_ptr<TwitchChannel> channel;
     std::weak_ptr<KickChannel> kickChannel;

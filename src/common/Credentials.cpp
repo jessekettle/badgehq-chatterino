@@ -36,13 +36,13 @@ namespace {
 
 using namespace chatterino;
 
-constexpr auto KEYCHAIN_SERVICE = "badgehq-chatterino";
+// shared with the other Chatterino versions, like the settings
+constexpr auto KEYCHAIN_SERVICE = "chatterino";
 
 QString formatName(const QString &provider, const QString &name)
 {
     assert(!provider.contains(":"));
-    // Windows looks entries up by key alone, so the prefix has to be unique
-    return u"badgehq-chatterino:" % provider % u':' % name;
+    return u"chatterino:" % provider % u':' % name;
 }
 
 bool useKeyring()

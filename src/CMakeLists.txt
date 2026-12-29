@@ -1126,6 +1126,8 @@ set(SOURCE_FILES
         widgets/helper/PredictionBanner.hpp
         widgets/helper/RegExpItemDelegate.cpp
         widgets/helper/RegExpItemDelegate.hpp
+        widgets/helper/InputEmotes.cpp
+        widgets/helper/InputEmotes.hpp
         widgets/helper/ResizingTextEdit.cpp
         widgets/helper/ResizingTextEdit.hpp
         widgets/helper/ScalingSpacerItem.cpp

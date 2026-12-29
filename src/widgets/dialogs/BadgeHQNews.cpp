@@ -6,7 +6,6 @@
 #include "widgets/BaseWindow.hpp"
 #include "widgets/Label.hpp"
 
-#include <QCryptographicHash>
 #include <QDialogButtonBox>
 #include <QFile>
 #include <QPointer>
@@ -15,6 +14,8 @@
 #include <QTextDocument>
 #include <QTimer>
 #include <QVBoxLayout>
+
+#include <tuple>
 
 namespace chatterino {
 
@@ -78,14 +79,14 @@ void showBadgeHQNews(QWidget *parent)
 
 void showBadgeHQNewsIfUpdated(QWidget *parent)
 {
-    const auto version = QString::fromLatin1(
-        QCryptographicHash::hash(newsText(), QCryptographicHash::Sha1)
-            .toHex());
+    const auto version = Version::instance().appVersion();
     if (getSettings()->badgehqSeenNews.getValue() == version)
     {
         return;
     }
     getSettings()->badgehqSeenNews = version;
+    // a crash or a forced close would show it again
+    std::ignore = getSettings()->requestSave();
     if (getSettings()->badgehqShowNews)
     {
         QTimer::singleShot(1500, parent, [parent] {

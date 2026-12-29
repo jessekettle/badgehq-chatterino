@@ -9,19 +9,27 @@
 #include "common/LinkParser.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandController.hpp"
+#include "controllers/emotes/EmoteController.hpp"
 #include "controllers/spellcheck/SpellChecker.hpp"
 #include "messages/Emote.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
+#include "providers/emoji/Emojis.hpp"
+#include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/seventv/SeventvEmotes.hpp"
+#include "providers/seventv/SeventvPersonalEmotes.hpp"
+#include "providers/tiktok/TikTokEmotes.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/youtube/YouTubeChannel.hpp"
 #include "singletons/Settings.hpp"
 
+#include <QTextBlock>
 #include <QTextCharFormat>
 #include <QTextDocument>
+
+#include <algorithm>
 
 namespace {
 
@@ -171,6 +179,131 @@ void InputHighlighter::setChannel(const std::shared_ptr<Channel> &channel)
     this->kickChannel = kick;
     auto youtube = std::dynamic_pointer_cast<YouTubeChannel>(channel);
     this->youtubeChannel = youtube;
+    this->isTikTok = channel && channel->isTikTokChannel();
+    this->rehighlight();
+}
+
+void InputHighlighter::setCheckSpelling(bool check)
+{
+    if (this->checkSpelling == check)
+    {
+        return;
+    }
+    this->checkSpelling = check;
+    this->rehighlight();
+}
+
+EmotePtr InputHighlighter::findEmote(const QString &word) const
+{
+    const EmoteName name{word};
+
+    // :smile: and the like are sent as emojis
+    if (word.size() > 2 && word.startsWith(':') && word.endsWith(':'))
+    {
+        const auto code = QStringView{word}.sliced(1, word.size() - 2);
+        const auto *emojis = getApp()->getEmotes()->getEmojis();
+        for (const auto &emoji : emojis->getEmojis())
+        {
+            if (std::ranges::find(emoji->shortCodes, code) !=
+                emoji->shortCodes.end())
+            {
+                return emojis->getEmote(emoji);
+            }
+        }
+    }
+
+    if (this->isTikTok)
+    {
+        const auto emotes = tikTokBuiltinEmotes();
+        const auto it = emotes->find(name);
+        return it == emotes->end() ? nullptr : it->second;
+    }
+
+    const auto twitch = this->channel.lock();
+    const auto kick = this->kickChannel.lock();
+    const auto youtube = this->youtubeChannel.lock();
+
+    if (twitch)
+    {
+        const auto locals = twitch->localTwitchEmotes();
+        if (const auto it = locals->find(name); it != locals->end())
+        {
+            return it->second;
+        }
+        const auto user = getApp()->getAccounts()->twitch.getCurrent();
+        if (const auto emote = user->twitchEmote(name))
+        {
+            return *emote;
+        }
+        if (auto emote =
+                getApp()->getSeventvPersonalEmotes()->getEmoteForTwitchUser(
+                    user->getUserId(), name))
+        {
+            return emote;
+        }
+        for (const auto &emote : {twitch->ffzEmote(name),
+                                  twitch->bttvEmote(name),
+                                  twitch->seventvEmote(name)})
+        {
+            if (emote)
+            {
+                return *emote;
+            }
+        }
+    }
+    else if (kick)
+    {
+        if (auto emote =
+                getApp()->getSeventvPersonalEmotes()->getEmoteForKickUser(
+                    getApp()->getAccounts()->kick.current()->userID(), name))
+        {
+            return emote;
+        }
+        if (auto emote = kick->seventvEmote(name))
+        {
+            return emote;
+        }
+        const auto globals = getApp()->getKickChatServer()->globalEmotes();
+        if (const auto it = globals->find(name); it != globals->end())
+        {
+            return it->second;
+        }
+    }
+    else
+    {
+        return youtube ? youtube->youtubeEmote(QStringView{word}) : nullptr;
+    }
+
+    for (const auto &emote : {getApp()->getFfzEmotes()->emote(name),
+                              getApp()->getBttvEmotes()->emote(name),
+                              getApp()->getSeventvEmotes()->globalEmote(name)})
+    {
+        if (emote)
+        {
+            return *emote;
+        }
+    }
+    return nullptr;
+}
+
+void InputHighlighter::setInputEmotes(const std::vector<InputEmote> &emotes,
+                                      const QFont &font)
+{
+    this->hiddenWords.clear();
+    if (this->document() == nullptr)
+    {
+        return;
+    }
+    const auto text = this->document()->toPlainText();
+    for (const auto &emote : emotes)
+    {
+        this->hiddenWords.push_back({
+            .start = emote.start,
+            .length = emote.length,
+            .format = inputEmoteFormat(
+                font, text.mid(emote.start, emote.length), emote.size.width()),
+        });
+    }
     this->rehighlight();
 }
 
@@ -221,7 +354,17 @@ QStringView InputHighlighter::getWordAt(QStringView text, qsizetype pos)
 
 void InputHighlighter::highlightBlock(const QString &text)
 {
-    if (!this->spellChecker.isLoaded())
+    const auto offset = this->currentBlock().position();
+    for (const auto &word : this->hiddenWords)
+    {
+        const auto start = word.start - offset;
+        if (start >= 0 && start + word.length <= text.size())
+        {
+            this->setFormat(start, word.length, word.format);
+        }
+    }
+
+    if (!this->checkSpelling || !this->spellChecker.isLoaded())
     {
         return;
     }

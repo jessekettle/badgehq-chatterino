@@ -171,6 +171,11 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         ->addTo(layout);
 
     layout.addTitle("Chat box");
+    SettingWidget::checkbox("Show emotes while typing", s.badgehqInputEmotes)
+        ->addKeywords({"emote", "emoji", "preview", "input", "text box"})
+        ->setTooltip("Emotes turn into their picture once you move on to the "
+                     "next word. Move the cursor back to edit the name.")
+        ->addTo(layout);
     SettingWidget::checkbox("Enter picks the top emote or name",
                             s.badgehqEnterPicks)
         ->addKeywords({"enter", "send", "completion", "suggestions"})

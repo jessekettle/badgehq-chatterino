@@ -5,15 +5,19 @@
 #pragma once
 
 #include "widgets/helper/ChatInputAnimator.hpp"
+#include "widgets/helper/InputEmotes.hpp"
 
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
 #include <QCompleter>
 #include <QKeyEvent>
+#include <QPointer>
 #include <QTextEdit>
+#include <QTimer>
 
 namespace chatterino {
 
+class InputHighlighter;
 class TabCompletionModel;
 
 class ResizingTextEdit : public QTextEdit
@@ -48,6 +52,10 @@ public:
     void setGhostText(QString text);
     const QString &ghostText() const;
 
+    /// Finished emotes are drawn as pictures once this is set
+    void setInputHighlighter(InputHighlighter *highlighter);
+    void updateInputEmotes();
+
 protected:
     int heightForWidth(int) const override;
     void keyPressEvent(QKeyEvent *event) override;
@@ -66,6 +74,8 @@ private:
     qreal documentHeightForWidth(int width) const;
     void invalidateAncestorLayouts();
     void finishCompletion();
+    void paintInputEmotes(QPaintEvent *event);
+    qreal inputEmoteHeight() const;
 
     QString textUnderCursor(bool *hadSpace = nullptr) const;
 
@@ -76,6 +86,12 @@ private:
     bool completionInProgress_ = false;
     QString ghostText_;
     ChatInputAnimator animator_{this};
+
+    QPointer<InputHighlighter> highlighter_;
+    std::vector<InputEmote> inputEmotes_;
+    /// Waits for pictures to load and moves animated ones
+    QTimer emoteTimer_;
+    bool emotesLoading_ = false;
 
     bool eventFilter(QObject *obj, QEvent *event) override;
 

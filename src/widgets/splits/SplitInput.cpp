@@ -1015,6 +1015,7 @@ SplitInput::SplitInput(QWidget *parent, Split *_chatWidget,
     // NOLINTNEXTLINE(cppcoreguidelines-prefer-member-initializer)
     auto *spellChecker = getApp()->getSpellChecker();
     this->inputHighlighter = new InputHighlighter(*spellChecker, this);
+    this->ui_.textEdit->setInputHighlighter(this->inputHighlighter);
     this->updateChannel();
 
     this->signalHolder_.managedConnect(this->split_->channelChanged, [this] {
@@ -1189,6 +1190,11 @@ SplitInput::SplitInput(QWidget *parent, Split *_chatWidget,
         this->managedConnections_);
 
     getSettings()->enableSpellChecking.connect(
+        [this] {
+            this->checkSpellingChanged();
+        },
+        this->signalHolder_);
+    getSettings()->badgehqInputEmotes.connect(
         [this] {
             this->checkSpellingChanged();
         },
@@ -5309,16 +5315,22 @@ bool SplitInput::shouldCheckSpelling() const
 void SplitInput::checkSpellingChanged()
 {
     QTextDocument *target = nullptr;
-    if (this->shouldCheckSpelling())
+    const bool checkSpelling = this->shouldCheckSpelling();
+    if (checkSpelling)
     {
         getApp()->getSpellChecker()->ensureLoaded();
+    }
+    if (checkSpelling || getSettings()->badgehqInputEmotes)
+    {
         target = this->ui_.textEdit->document();
     }
+    this->inputHighlighter->setCheckSpelling(checkSpelling);
 
     if (this->inputHighlighter->document() != target)
     {
         this->inputHighlighter->setDocument(target);
     }
+    this->ui_.textEdit->updateInputEmotes();
 }
 
 #if MOLTORINO_ENABLE_CHANNEL_POINT_REWARDS

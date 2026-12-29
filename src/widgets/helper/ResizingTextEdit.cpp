@@ -7,7 +7,10 @@
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/completion/TabCompletionModel.hpp"
+#include "messages/Emote.hpp"
+#include "messages/Image.hpp"
 #include "singletons/Settings.hpp"
+#include "widgets/splits/InputHighlighter.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QEvent>
@@ -18,7 +21,9 @@
 #include <QMimeDatabase>
 #include <QObject>
 #include <QPainter>
+#include <QScrollBar>
 #include <QRegularExpression>
+#include <QSignalBlocker>
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QTextLayout>
@@ -69,6 +74,24 @@ ResizingTextEdit::ResizingTextEdit()
         },
         this->connections_);
 
+    QObject::connect(this, &QTextEdit::textChanged, this,
+                     &ResizingTextEdit::updateInputEmotes);
+    QObject::connect(this, &QTextEdit::cursorPositionChanged, this,
+                     &ResizingTextEdit::updateInputEmotes);
+    QObject::connect(this, &QTextEdit::selectionChanged, this,
+                     &ResizingTextEdit::updateInputEmotes);
+    this->emoteTimer_.setInterval(40);
+    QObject::connect(&this->emoteTimer_, &QTimer::timeout, this, [this] {
+        if (this->emotesLoading_)
+        {
+            this->updateInputEmotes();
+        }
+        if (this->isVisible())
+        {
+            this->viewport()->update();
+        }
+    });
+
     this->setFocusPolicy(Qt::ClickFocus);
     this->installEventFilter(this);
 }
@@ -84,6 +107,7 @@ void ResizingTextEdit::paintEvent(QPaintEvent *event)
     this->animator_.paint(event, [this](QPaintEvent *part) {
         this->QTextEdit::paintEvent(part);
     });
+    this->paintInputEmotes(event);
     const auto cursor = this->textCursor();
     if (this->ghostText_.isEmpty() || !this->hasFocus() ||
         cursor.hasSelection() ||
@@ -123,6 +147,7 @@ void ResizingTextEdit::changeEvent(QEvent *event)
         // relayout tracks scale changes correctly.
         this->document()->setDefaultFont(this->font());
         this->animator_.reset();
+        this->updateInputEmotes();
         this->invalidateAncestorLayouts();
     }
 }
@@ -207,6 +232,19 @@ qreal ResizingTextEdit::documentHeightForWidth(int width) const
     }
 
     document.setPlainText(text);
+    for (const auto &emote : this->inputEmotes_)
+    {
+        if (emote.start + emote.length > text.size())
+        {
+            break;
+        }
+        QTextCursor cursor(&document);
+        cursor.setPosition(emote.start);
+        cursor.setPosition(emote.start + emote.length, QTextCursor::KeepAnchor);
+        cursor.mergeCharFormat(inputEmoteFormat(
+            this->font(), text.mid(emote.start, emote.length),
+            emote.size.width()));
+    }
     document.setTextWidth(width);
     return document.size().height();
 }
@@ -493,6 +531,129 @@ void ResizingTextEdit::finishCompletion()
         {
             model->clearResults();
         }
+    }
+}
+
+void ResizingTextEdit::setInputHighlighter(InputHighlighter *highlighter)
+{
+    this->highlighter_ = highlighter;
+    this->updateInputEmotes();
+}
+
+qreal ResizingTextEdit::inputEmoteHeight() const
+{
+    // the document has a small margin, so this doesn't get cut off
+    return QFontMetricsF(this->font()).height() + (4 * this->logicalDpiY() / 96.0);
+}
+
+void ResizingTextEdit::updateInputEmotes()
+{
+    if (this->highlighter_ == nullptr)
+    {
+        return;
+    }
+
+    std::vector<InputEmote> emotes;
+    bool loading = false;
+    bool animated = false;
+    if (getSettings()->badgehqInputEmotes)
+    {
+        const auto text = this->toPlainText();
+        const auto cursor = this->textCursor();
+        const auto height = this->inputEmoteHeight();
+        for (const auto &word : finishedWords(text, cursor.position(),
+                                              cursor.hasSelection()))
+        {
+            const auto emote =
+                this->highlighter_->findEmote(text.mid(word.start, word.length));
+            if (!emote ||
+                emote->modifierPlacement != EmoteModifierPlacement::None)
+            {
+                continue;
+            }
+            const auto &image = emote->images.getImageOrLoaded(
+                static_cast<float>(height / 28.0 * this->devicePixelRatioF()));
+            const auto pixmap = image->pixmapOrLoad();
+            if (!pixmap || pixmap->isNull())
+            {
+                loading = loading || !image->isEmpty();
+                continue;
+            }
+            const auto width =
+                height * pixmap->width() / std::max(pixmap->height(), 1);
+            emotes.push_back({
+                .start = word.start,
+                .length = word.length,
+                .emote = emote,
+                .size = {width, height},
+            });
+            animated = animated || image->animated();
+        }
+    }
+
+    this->emotesLoading_ = loading;
+    if (!loading && !animated)
+    {
+        this->emoteTimer_.stop();
+    }
+    else if (!this->emoteTimer_.isActive())
+    {
+        this->emoteTimer_.start();
+    }
+
+    if (emotes == this->inputEmotes_)
+    {
+        return;
+    }
+    this->inputEmotes_ = std::move(emotes);
+    {
+        // only the look changes, nobody has to know
+        const QSignalBlocker blocker(this);
+        this->highlighter_->setInputEmotes(this->inputEmotes_, this->font());
+    }
+    this->invalidateAncestorLayouts();
+    this->viewport()->update();
+}
+
+void ResizingTextEdit::paintInputEmotes(QPaintEvent *event)
+{
+    if (this->inputEmotes_.empty())
+    {
+        return;
+    }
+
+    QPainter painter(this->viewport());
+    painter.setClipRegion(event->region());
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    const QPointF scroll(this->horizontalScrollBar()->value(),
+                         this->verticalScrollBar()->value());
+    for (const auto &emote : this->inputEmotes_)
+    {
+        const auto block = this->document()->findBlock(emote.start);
+        if (!block.isValid() || block.layout() == nullptr)
+        {
+            continue;
+        }
+        const auto position = emote.start - block.position();
+        const auto line = block.layout()->lineForTextPosition(position);
+        const auto &image = emote.emote->images.getImageOrLoaded(
+            static_cast<float>(emote.size.height() / 28.0 *
+                               this->devicePixelRatioF()));
+        const auto pixmap = image->pixmapOrLoad();
+        if (!line.isValid() || !pixmap)
+        {
+            continue;
+        }
+        const auto origin = this->document()
+                                ->documentLayout()
+                                ->blockBoundingRect(block)
+                                .topLeft() -
+                            scroll;
+        const QPointF topLeft(
+            origin.x() + line.cursorToX(position),
+            origin.y() + line.y() + ((line.height() - emote.size.height()) / 2));
+        painter.drawPixmap(QRectF(topLeft, emote.size), *pixmap,
+                           QRectF(pixmap->rect()));
     }
 }
 
