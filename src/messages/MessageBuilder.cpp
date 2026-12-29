@@ -3682,7 +3682,7 @@ void MessageBuilder::appendUserBadges(Communi::TagsRef tags,
     this->appendTwitchBadges(tags, twitchChannel);
 
     if (const auto *badgehq = getApp()->getBadgeHQBadges();
-        badgehq != nullptr && badgehq->replacesProviders())
+        badgehq != nullptr)
     {
         this->appendBadgeHQChatBadges(twitchChannel, userID, isCurrentUser,
                                       firstVanityBadge);

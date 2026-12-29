@@ -408,7 +408,6 @@ public:
     BoolSetting showBadgesWydios = {"/appearance/badges/wydios", false}; // False because it's my self-project that not many users use
     BoolSetting showBadgesBadgeHQ = {"/appearance/badges/badgehq", true};
     /// Draw every source BadgeHQ supports instead of the built in providers
-    BoolSetting badgehqChatBadges = {"/badgehq/chatBadges", true};
     /// Comma separated source IDs, so new sources start switched on
     QStringSetting badgehqOffSources = {"/badgehq/offSources", ""};
     BoolSetting badgehqStreamNookMember = {"/badgehq/streamNookMember", true};

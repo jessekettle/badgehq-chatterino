@@ -1,3 +1,5 @@
+- Minor: Badge sources follow badgehq.xyz, so ones added or taken off there change here too.
+- Minor: One All badges switch in the BadgeHQ settings, instead of two that did nearly the same.
 - Major: Added badges from every source on BadgeHQ to chat.
 - Major: Added BadgeHQ looks to usercards, with the person's backdrop, border, badges and painted name.
 - Major: Added BadgeHQ badges to `/vanity`, and an Order tab that reorders and disables your badges on BadgeHQ.

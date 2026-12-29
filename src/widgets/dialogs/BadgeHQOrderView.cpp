@@ -1,5 +1,7 @@
 #include "widgets/dialogs/BadgeHQOrderView.hpp"
 
+#include "Application.hpp"
+#include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/badgehq/BadgeHQData.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
@@ -49,13 +51,7 @@ QString offKey(const QString &id)
 
 QPixmap logoOf(const QString &id)
 {
-    static QHash<QString, QPixmap> logos;
-    auto it = logos.find(id);
-    if (it == logos.end())
-    {
-        it = logos.insert(id, QPixmap(u":/badgehq/sources/%1.png"_s.arg(id)));
-    }
-    return *it;
+    return getApp()->getBadgeHQBadges()->logo(id);
 }
 
 }  // namespace

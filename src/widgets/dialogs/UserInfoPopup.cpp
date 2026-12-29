@@ -7513,8 +7513,7 @@ void UserInfoPopup::refreshIdentityBadges()
                     }
                 }
                 const auto *badgehqBadges = getApp()->getBadgeHQBadges();
-                const bool useBadgeHQ = badgehqBadges != nullptr &&
-                                        badgehqBadges->replacesProviders();
+                const bool useBadgeHQ = badgehqBadges != nullptr;
                 std::vector<QString> twitchSets;
                 for (const auto &badge : identityMessage->twitchBadges)
                 {

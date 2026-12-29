@@ -43,7 +43,11 @@ const QByteArray THIRD_LIST = R"json({
         {"id": "ffz", "name": "FrankerFaceZ", "site": "javascript:alert(1)",
          "order": 0, "enabled": true},
         {"id": "chatty", "name": "Chatty", "order": 1, "enabled": true},
-        {"id": "limerino", "name": "Limerino", "order": 2, "enabled": false}
+        {"id": "limerino", "name": "Limerino", "order": 2, "enabled": false},
+        {"id": "bttv", "name": "BetterTTV", "order": 4},
+        {"id": "homies", "name": "Chatterino Homies", "order": 5},
+        {"id": "moltorino", "name": "Moltorino", "order": 6},
+        {"id": "streamnook", "name": "StreamNook", "order": 7}
     ],
     "badges": [
         {"s": "ffz", "t": "FFZ Supporter", "i1": "https://a.example/1",
@@ -336,10 +340,40 @@ TEST(BadgeHQData, thirdPartyBadges)
               QStringList({"chatty"}));
 
     // only web links are kept
-    ASSERT_EQ(snapshot.sources().size(), 4U);
+    ASSERT_EQ(snapshot.sources().size(), 8U);
     EXPECT_EQ(snapshot.sources()[0].id, "ffz");
     EXPECT_EQ(snapshot.sources()[0].site, "");
     EXPECT_EQ(snapshot.sources()[3].site, "https://wydios.de/");
+}
+
+TEST(BadgeHQData, sourceTakenOff)
+{
+    // off in the admin page, or gone from the site
+    for (const QByteArray sources :
+         {R"([{"id": "homies", "name": "Homies", "enabled": false},
+              {"id": "ffz", "name": "FFZ"}])",
+          R"([{"id": "ffz", "name": "FFZ"}])"})
+    {
+        const Snapshot snapshot({
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            parseList(Feed::ThirdParty,
+                      R"({"badges": [], "sources": )" + sources + "}"),
+        });
+        EXPECT_FALSE(snapshot.allowed(u"homies", "1", {}));
+        EXPECT_FALSE(snapshot.allowed(u"homies-sup", "1", {}));
+        EXPECT_FALSE(snapshot.needsNative("homies", "1", {}, {}));
+        for (const auto *id : {u"ffz", u"twitch", u"7tv", u"badgehq"})
+        {
+            EXPECT_TRUE(snapshot.allowed(id, "1", {}));
+        }
+    }
+
+    // nothing is known about the sources yet
+    EXPECT_TRUE(Snapshot().allowed(u"homies", "1", {}));
+    EXPECT_TRUE(Snapshot().defaultOrder().contains("homies"));
 }
 
 TEST(BadgeHQData, ownSavedOrder)

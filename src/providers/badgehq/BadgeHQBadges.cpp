@@ -12,7 +12,9 @@
 #include "singletons/WindowManager.hpp"
 #include "util/PostToThread.hpp"
 
+#include <QBuffer>
 #include <QFile>
+#include <QImageReader>
 #include <QJsonObject>
 #include <QPointer>
 #include <QSaveFile>
@@ -35,7 +37,6 @@ constexpr qsizetype MAX_PAYLOAD_SIZE = 32 * 1024 * 1024;
 constexpr int POLL_INTERVAL = 60 * 1000;
 /// How often lists are reloaded when there's no version to go by
 constexpr qint64 RELOAD_INTERVAL = 10 * 60 * 1000;
-constexpr qint64 OWN_RELOAD_INTERVAL = 30 * 60 * 1000;
 /// How long an own badge change is kept over the list
 constexpr qint64 WORN_INTERVAL = 10 * 60 * 1000;
 constexpr int BADGE_SIZE = 18;
@@ -161,28 +162,10 @@ void BadgeHQBadges::initialize()
         },
         this->signalHolder_, false);
 
-    // Nothing is requested from BadgeHQ while all of its badges are off
-    const auto start = [this] {
-        this->loadCached();
-        QTimer::singleShot(1000, this, [this] {
-            this->poll();
-        });
-    };
-    getSettings()->showBadgesBadgeHQ.connect(
-        [start](bool enabled) {
-            if (enabled)
-            {
-                start();
-            }
-        },
-        this->signalHolder_, false);
-    getSettings()->badgehqChatBadges.connect(
-        [this, start](bool) {
-            start();
-            this->queueUpdate();
-        },
-        this->signalHolder_, false);
-    start();
+    this->loadCached();
+    QTimer::singleShot(1000, this, [this] {
+        this->poll();
+    });
 }
 
 std::vector<std::shared_ptr<const Emote>> BadgeHQBadges::getBadges(
@@ -210,11 +193,6 @@ std::vector<std::shared_ptr<const Emote>> BadgeHQBadges::getBadges(
         result.push_back(this->emote(badge));
     }
     return result;
-}
-
-bool BadgeHQBadges::replacesProviders() const
-{
-    return getSettings()->badgehqChatBadges.getValue();
 }
 
 badgehq::SnapshotPtr BadgeHQBadges::snapshot() const
@@ -334,7 +312,7 @@ void BadgeHQBadges::setSourcesOn(const QStringList &providers, bool on)
 
 void BadgeHQBadges::loadCached()
 {
-    if (this->cacheLoaded_ || !this->replacesProviders())
+    if (this->cacheLoaded_)
     {
         return;
     }
@@ -384,16 +362,6 @@ void BadgeHQBadges::poll()
         const auto &lastLoad = this->state(feed).lastLoad;
         return !lastLoad.isValid() || lastLoad.hasExpired(ms);
     };
-
-    if (!this->replacesProviders())
-    {
-        if (getSettings()->showBadgesBadgeHQ &&
-            olderThan(Feed::BadgeHQ, OWN_RELOAD_INTERVAL))
-        {
-            this->request(Feed::BadgeHQ, {});
-        }
-        return;
-    }
 
     if (this->versionsInFlight_)
     {
@@ -517,7 +485,63 @@ void BadgeHQBadges::apply(Feed feed, const QString &version,
         std::unique_lock lock(this->mutex_);
         this->snapshot_ = std::move(snapshot);
     }
+    if (feed == Feed::ThirdParty)
+    {
+        this->loadLogos();
+    }
     this->queueUpdate();
+}
+
+QPixmap BadgeHQBadges::logo(const QString &source) const
+{
+    auto it = this->logos_.find(source);
+    if (it == this->logos_.end())
+    {
+        it = this->logos_.insert(
+            source,
+            QPixmap(QStringLiteral(":/badgehq/sources/%1.png").arg(source)));
+    }
+    return *it;
+}
+
+void BadgeHQBadges::loadLogos()
+{
+    const auto snapshot = this->snapshot();
+    for (const auto &source : snapshot->sources())
+    {
+        if (source.icon.isEmpty() || !this->logo(source.id).isNull() ||
+            this->requestedLogos_.contains(source.id))
+        {
+            continue;
+        }
+        this->requestedLogos_.insert(source.id);
+        NetworkRequest(source.icon)
+            .timeout(15000)
+            .caller(this)
+            .onSuccess([this, id = source.id](const NetworkResult &result) {
+                auto data = result.getData();
+                QBuffer buffer(&data);
+                QImageReader reader(&buffer);
+                if (reader.supportsOption(QImageIOHandler::ScaledSize) &&
+                    reader.size().isValid())
+                {
+                    // sharp when it's an SVG
+                    reader.setScaledSize(
+                        reader.size().scaled(96, 96, Qt::KeepAspectRatio));
+                }
+                const auto logo = QPixmap::fromImage(reader.read());
+                if (!logo.isNull())
+                {
+                    this->logos_[id] = logo;
+                    this->queueUpdate();
+                }
+            })
+            .onError([this, id = source.id](const NetworkResult &) {
+                // again with the next list
+                this->requestedLogos_.remove(id);
+            })
+            .execute();
+    }
 }
 
 void BadgeHQBadges::updateSwitches()

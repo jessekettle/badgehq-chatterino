@@ -13,6 +13,8 @@
 #include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QPixmap>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -29,8 +31,7 @@ struct Emote;
 class Image;
 using ImagePtr = std::shared_ptr<Image>;
 
-/// Badges from BadgeHQ: its own ones, and with `badgehqChatBadges` on, every
-/// source it supports.
+/// Badges from BadgeHQ: its own ones and every source it supports.
 class BadgeHQBadges final : public QObject
 {
 public:
@@ -41,9 +42,6 @@ public:
     /// BadgeHQ's own badges only
     std::vector<std::shared_ptr<const Emote>> getBadges(
         const UserId &userID) const;
-
-    /// Whether BadgeHQ's lists replace the app's own third party badges
-    bool replacesProviders() const;
 
     badgehq::SnapshotPtr snapshot() const;
     badgehq::Switches switches() const;
@@ -61,6 +59,9 @@ public:
     /// A badge for usercards. Some are huge GIFs that only fit in the memory
     /// limit once they're shrunk.
     static ImagePtr cardImage(const QString &url);
+
+    /// A source's logo, null if it isn't here (yet)
+    QPixmap logo(const QString &source) const;
 
     static bool isSourceOn(const QString &provider);
     static void setSourceOn(const QString &provider, bool on);
@@ -82,6 +83,8 @@ private:
     void request(badgehq::Feed feed, const QString &version);
     void apply(badgehq::Feed feed, const QString &version,
                const badgehq::ListPtr &list);
+    /// Gets the logos of sources that are newer than this build
+    void loadLogos();
     void updateSwitches();
     void queueUpdate();
 
@@ -106,6 +109,8 @@ private:
         emotes_;
 
     std::array<FeedState, badgehq::FEED_COUNT> feeds_;
+    mutable QHash<QString, QPixmap> logos_;
+    QSet<QString> requestedLogos_;
     bool versionsInFlight_ = false;
     bool cacheLoaded_ = false;
     QTimer pollTimer_;

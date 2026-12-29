@@ -25,10 +25,11 @@ using namespace chatterino;
 void addLogo(SettingWidget *row, const QString &id)
 {
     constexpr int size = 20;
-    QPixmap logo(QString(":/badgehq/sources/%1.png").arg(id));
+    const auto *badges = getApp()->getBadgeHQBadges();
+    auto logo = badges != nullptr ? badges->logo(id) : QPixmap();
     if (logo.isNull())
     {
-        // a source newer than this build, its name still lines up
+        // its name still lines up
         logo = QPixmap(size, size);
         logo.fill(Qt::transparent);
     }
@@ -70,15 +71,6 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
     auto &s = *getSettings();
 
     layout.addTitle("Badges");
-    SettingWidget::checkbox("Show every badge from BadgeHQ",
-                            s.badgehqChatBadges)
-        ->addKeywords({"badgehq", "badges", "sources"})
-        ->setTooltip("Shows badges from every source BadgeHQ supports, in the "
-                     "order each person picked on badgehq.xyz. When off, only "
-                     "the sources Moltorino has built in are shown.")
-        ->addTo(layout);
-
-    layout.addTitle("Sources");
     auto *box = new QWidget;
     this->sources_ = new QVBoxLayout(box);
     this->sources_->setContentsMargins(0, 0, 0, 0);
@@ -105,12 +97,12 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         },
         this->managedConnections_, false);
     layout.addWidget(box, keywords << "all badges");
-    this->addSources();
+    this->updateSources();
     if (auto *badges = getApp()->getBadgeHQBadges())
     {
-        // the list might not be here yet, or get new sources
+        // sources come and go on badgehq.xyz
         this->managedConnections_.managedConnect(badges->badgesUpdated, [this] {
-            this->addSources();
+            this->updateSources();
         });
     }
 
@@ -124,12 +116,6 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
     SettingWidget::checkbox("Use custom FrankerFaceZ VIP badges",
                             s.useCustomFfzVipBadges)
         ->addKeywords({"ffz"})
-        ->addTo(layout);
-    SettingWidget::checkbox("Use Moltorino badge layouts",
-                            s.useCustomBadgeLayouts)
-        ->setTooltip("Use the badge order each Moltorino user picked. Only "
-                     "used while \"Show every badge from BadgeHQ\" is off, "
-                     "BadgeHQ has its own order.")
         ->addTo(layout);
 
     layout.addTitle("Usercards");
@@ -148,8 +134,8 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
                             s.badgehqUsercardAllBadges)
         ->addKeywords({"usercard", "all badges", "sources"})
         ->setTooltip("The top of a usercard shows someone's badges the way "
-                     "they set them up, whatever is switched off under "
-                     "Sources. Their messages still follow your chat.")
+                     "they set them up, whatever is switched off "
+                     "above. Their messages still follow your chat.")
         ->addTo(layout);
     SettingWidget::checkbox("Round profile pictures", s.badgehqRoundPictures)
         ->addKeywords({"usercard", "avatar", "pfp", "circle", "square"})
@@ -217,17 +203,40 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
     layout.addStretch();
 }
 
-void BadgeHQPage::addSources()
+void BadgeHQPage::updateSources()
 {
-    this->addSource("badgehq", "BadgeHQ");
-    this->addSource("7tv", "7TV");
-
     const auto *badges = getApp()->getBadgeHQBadges();
     if (badges == nullptr)
     {
         return;
     }
     const auto snapshot = badges->snapshot();
+
+    QStringList shown;
+    for (const auto &source : snapshot->sources())
+    {
+        if (source.enabled)
+        {
+            shown << source.id << source.name
+                  << QString::number(badges->logo(source.id).isNull());
+        }
+    }
+    if (!this->added_.isEmpty() && shown == this->shown_)
+    {
+        return;
+    }
+    this->shown_ = shown;
+    this->added_.clear();
+
+    // everything below "All badges" and its gap
+    while (auto *item = this->sources_->takeAt(2))
+    {
+        delete item->widget();
+        delete item;
+    }
+
+    this->addSource("badgehq", "BadgeHQ");
+    this->addSource("7tv", "7TV");
     for (const auto &source : snapshot->sources())
     {
         if (!source.enabled)
@@ -249,10 +258,6 @@ void BadgeHQPage::addSources()
 
 void BadgeHQPage::addSource(const QString &id, const QString &name)
 {
-    if (this->added_.contains(id))
-    {
-        return;
-    }
     this->added_.insert(id);
     auto *row = SettingWidget::customCheckbox(
         name, BadgeHQBadges::isSourceOn(id), [this, id](bool on) {
@@ -265,15 +270,9 @@ void BadgeHQPage::addSource(const QString &id, const QString &name)
 
 void BadgeHQPage::addStreamNookMember()
 {
-    if (this->hasStreamNookMember_)
-    {
-        return;
-    }
-    this->hasStreamNookMember_ = true;
     auto &s = *getSettings();
     auto *row =
         SettingWidget::checkbox("StreamNook Member", s.badgehqStreamNookMember)
-            ->conditionallyEnabledBy(s.badgehqChatBadges)
             ->setTooltip("The badge every StreamNook user gets");
     addLogo(row, "streamnook");
     row->addToLayout(this->sources_);

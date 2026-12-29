@@ -201,18 +201,6 @@ std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
                                          bool all)
 {
     std::vector<ChatBadge> result;
-
-    // switched off after this message arrived: the app's own badges, unsorted
-    if (!provider.replacesProviders())
-    {
-        result = extra;
-        for (const auto &native : nativeProviders())
-        {
-            appendNative(result, native, user);
-        }
-        return result;
-    }
-
     const auto snapshot = provider.snapshot();
     const auto switches = all ? badgehq::Switches{} : provider.switches();
 

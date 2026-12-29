@@ -4,6 +4,7 @@
 
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 class QCheckBox;
 class QVBoxLayout;
@@ -23,8 +24,8 @@ public:
 
 private:
     void initLayout(GeneralPageView &layout);
-    /// Adds a checkbox for every source that doesn't have one yet
-    void addSources();
+    /// A checkbox for every source on BadgeHQ's list
+    void updateSources();
     void addSource(const QString &id, const QString &name);
     void addStreamNookMember();
     void updateAllSources();
@@ -34,7 +35,8 @@ private:
     QVBoxLayout *sources_{};
     QCheckBox *allSources_{};
     QSet<QString> added_;
-    bool hasStreamNookMember_ = false;
+    /// What the checkboxes were made from
+    QStringList shown_;
 };
 
 }  // namespace chatterino

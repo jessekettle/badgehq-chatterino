@@ -255,6 +255,7 @@ bool parseThirdParty(const QJsonObject &root, List &list)
             .id = object.value("id").toString(),
             .name = object.value("name").toString(),
             .site = webUrl(object.value("site").toString()),
+            .icon = webUrl(object.value("icon").toString()),
             .order = object.value("order").toInt(),
             .enabled = object.value("enabled").toBool(true),
         };
@@ -680,6 +681,9 @@ Snapshot::Snapshot(std::array<ListPtr, FEED_COUNT> lists)
         this->sources_ = third->sources;
     }
     this->defaultOrder_ = withNewSources(builtinOrder(), this->sources_);
+    this->defaultOrder_.removeIf([this](const auto &id) {
+        return this->removed(id);
+    });
     this->defaultRanks_ = ranksOf(this->defaultOrder_);
 
     if (const auto &own = this->lists_[size_t(Feed::BadgeHQ)])
@@ -712,10 +716,25 @@ const QStringList &Snapshot::defaultOrder() const
     return this->defaultOrder_;
 }
 
+bool Snapshot::removed(QStringView provider) const
+{
+    // these aren't on the list
+    if (this->sources_.empty() || provider == u"twitch" ||
+        provider == u"7tv" || provider == u"badgehq")
+    {
+        return false;
+    }
+    const auto id =
+        provider == u"homies-sup" ? QStringView(u"homies") : provider;
+    return std::ranges::none_of(this->sources_, [&](const auto &source) {
+        return source.id == id;
+    });
+}
+
 bool Snapshot::allowed(QStringView provider, const QString &userID,
                        const Switches &switches) const
 {
-    if (switches.off.contains(provider.toString()))
+    if (switches.off.contains(provider.toString()) || this->removed(provider))
     {
         return false;
     }

@@ -52,6 +52,7 @@ struct Source {
     QString id;
     QString name;
     QString site;
+    QString icon;
     int order = 0;
     bool enabled = true;
 };
@@ -164,7 +165,8 @@ public:
     const std::vector<Source> &sources() const;
     const QStringList &defaultOrder() const;
 
-    /// False if `provider` is switched off by BadgeHQ, the user or its owner
+    /// False if `provider` is switched off by BadgeHQ (or gone from its list),
+    /// the user or its owner
     bool allowed(QStringView provider, const QString &userID,
                  const Switches &switches) const;
 
@@ -182,6 +184,9 @@ public:
     int position(const QString &provider, const QString &userID) const;
 
 private:
+    /// Whether BadgeHQ took this source off its list
+    bool removed(QStringView provider) const;
+
     using Ranks = QHash<QString, int>;
 
     std::array<ListPtr, FEED_COUNT> lists_;
