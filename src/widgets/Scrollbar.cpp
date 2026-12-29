@@ -297,6 +297,35 @@ void Scrollbar::offset(qreal value)
     this->setDesiredValue(this->desiredValue_ + value);
 }
 
+void Scrollbar::shiftForAddedAtStart(qreal amount)
+{
+    const bool moving =
+        this->currentValueAnimation_.state() != QPropertyAnimation::Stopped;
+    this->currentValueAnimation_.stop();
+
+    this->maximum_ += amount;
+    this->desiredValue_ += amount;
+    this->currentValue_ += amount;
+    this->updateScroll();
+
+    if (moving)
+    {
+        this->currentValueAnimation_.setStartValue(this->currentValue_);
+        this->currentValueAnimation_.setEndValue(this->desiredValue_);
+        this->currentValueAnimation_.start();
+    }
+}
+
+void Scrollbar::setHighlightsLimit(size_t limit)
+{
+    this->highlightsLimit_ = limit;
+    if (this->highlights_.capacity() != 0)
+    {
+        // drops the oldest ones
+        this->highlights_.rset_capacity(limit);
+    }
+}
+
 pajlada::Signals::NoArgSignal &Scrollbar::getCurrentValueChanged()
 {
     return this->currentValueChanged_;

@@ -12,6 +12,7 @@
 - Minor: Added BadgeHQ and BadgeHQ Light themes.
 - Minor: Added tab and typing animations.
 - Minor: BadgeHQ Chatterino runs on Mac too.
+- Major: Chats keep loading older messages as you scroll up, as far back as the public logs go. There's a switch for it in the BadgeHQ settings.
 - Minor: The settings use the same fonts as the BadgeHQ site.
 - Minor: Profile pictures on usercards are round, so frames fit around them.
 - Bugfix: Very big animated badges show on usercards.

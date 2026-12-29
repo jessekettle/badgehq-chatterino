@@ -14,6 +14,7 @@
 #include "providers/ffz/FfzEmotes.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/eventsub/SubscriptionHandle.hpp"
+#include "providers/twitch/OlderMessages.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchEmotes.hpp"
 #include "util/CancellationToken.hpp"
@@ -587,6 +588,9 @@ public:
     void setSendWait(int seconds);
 
     bool isLoadingRecentMessages() const;
+
+    /// Loads chat from before the oldest message, see OlderMessages::load
+    bool loadOlderMessages(bool showEnd);
     const std::vector<HelixMinimalUser> &getSharedChatSessionParticipants()
         const;
 
@@ -802,6 +806,7 @@ private:
     std::optional<std::chrono::time_point<std::chrono::system_clock>>
         lastConnectedAt_{};
     std::atomic_flag loadingRecentMessages_ = ATOMIC_FLAG_INIT;
+    OlderMessages olderMessages_{*this};
     std::unordered_map<QString, std::weak_ptr<MessageThread>> threads_;
 
 protected:

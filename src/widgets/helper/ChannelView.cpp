@@ -1819,6 +1819,9 @@ ChannelView::~ChannelView()
 {
     this->releaseVideoWallpaper();
 
+    this->channelConnections_.clear();
+    this->releaseHistory();
+
     delete this->tooltipWidget_;
 }
 
@@ -2642,6 +2645,8 @@ void ChannelView::performLayout(bool causedByScrollbar, bool disableAnimation)
     {
         this->layoutChanged.invoke();
     }
+
+    this->loadOlderMessages();
 }
 
 int ChannelView::contentHeight(int maximum)
@@ -2914,7 +2919,7 @@ bool ChannelView::canReleaseHiddenMessageLayouts() const
 {
     return this->split_ != nullptr && this->parentWidget() == this->split_ &&
            this->context_ == Context::None &&
-           this->messagesLimit_ <= MAX_SYNCHRONOUS_VIRTUALIZED_LAYOUTS;
+           this->messages_.limit() <= MAX_SYNCHRONOUS_VIRTUALIZED_LAYOUTS;
 }
 
 void ChannelView::materializeMessageLayouts()
@@ -3450,6 +3455,9 @@ void ChannelView::setChannel(const ChannelPtr &underlyingChannel,
     {
         /// Clear connections from the last channel
         this->channelConnections_.clear();
+        this->releaseHistory();
+        this->filledFromHistory_ = false;
+        this->emptyHistoryLoads_ = 0;
     }
     this->proxyConnections_.clear();
 
@@ -3465,6 +3473,7 @@ void ChannelView::setChannel(const ChannelPtr &underlyingChannel,
     this->channel_ = std::make_unique<Channel>(underlyingChannel->getName(),
                                                underlyingChannel->getType(),
                                                this->messagesLimit_);
+    this->setExtraMessages(underlyingChannel->extraMessages());
     this->messageLayoutsMaterialized_ = shouldMaterialize;
     if (!this->messageLayoutsMaterialized_)
     {
@@ -3535,6 +3544,11 @@ void ChannelView::setChannel(const ChannelPtr &underlyingChannel,
                     this->messageAddedToChannel(message);
                     this->maybeAutoTranslateMessage(message);
                 }
+            });
+
+        this->channelConnections_.managedConnect(
+            underlyingChannel->extraMessagesChanged, [this](size_t amount) {
+                this->setExtraMessages(amount);
             });
 
         this->channelConnections_.managedConnect(
@@ -5012,8 +5026,141 @@ void ChannelView::messagePrepended(MessagePtr &message,
     }
 }
 
+void ChannelView::setExtraMessages(size_t amount)
+{
+    this->channel_->setExtraMessages(amount);
+    const auto limit = this->messagesLimit_ + amount;
+    this->scrollBar_->setHighlightsLimit(limit);
+    const auto removed = this->messages_.setLimit(limit).size();
+
+    if (!this->messageLayoutsMaterialized_)
+    {
+        const auto retained = this->channel_->countMessages();
+        std::erase_if(this->virtualizedAlternateBreaksFromBottom_,
+                      [retained](size_t distance) {
+                          return distance >= retained;
+                      });
+        if (this->virtualizedDistanceFromBottom_ > retained)
+        {
+            this->virtualizedScrollAnchor_.reset();
+            this->virtualizedScrollFraction_ = 0;
+        }
+        return;
+    }
+    if (removed == 0)
+    {
+        return;
+    }
+
+    if (this->paused())
+    {
+        this->pauseScrollMinimumOffset_ += static_cast<int>(removed);
+        this->pauseSelectionIndexOffset_ -= static_cast<int>(removed);
+    }
+    else
+    {
+        this->scrollBar_->offsetMinimum(static_cast<qreal>(removed));
+        this->selection_.shiftMessageIndex(removed);
+        this->doubleClickSelection_.shiftMessageIndex(removed);
+    }
+    this->queueLayout();
+}
+
+void ChannelView::releaseHistory()
+{
+    if (std::exchange(this->holdsHistory_, false) && this->underlyingChannel_)
+    {
+        this->underlyingChannel_->releaseHistory();
+    }
+}
+
+void ChannelView::loadOlderMessages()
+{
+    // About three screens before the top, so it's there in time
+    constexpr qreal MARGIN = 60;
+    constexpr int MAX_EMPTY_LOADS = 5;
+
+    if (this->split_ == nullptr || this->parentWidget() != this->split_ ||
+        this->context_ != Context::None || !this->isVisible())
+    {
+        return;
+    }
+    auto *channel =
+        dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
+    if (channel == nullptr || channel->getType() != Channel::Type::Twitch)
+    {
+        return;
+    }
+
+    const bool fits = !this->showScrollBar_;
+    if (!fits && this->isLogicallyAtBottom())
+    {
+        if (this->holdsHistory_)
+        {
+            // this can be in the middle of a layout
+            QTimer::singleShot(0, this, [this] {
+                if (this->isLogicallyAtBottom())
+                {
+                    this->releaseHistory();
+                }
+            });
+        }
+        return;
+    }
+
+    // a cleared chat stays clear
+    if (!getSettings()->badgehqScrollBack ||
+        !this->lastClearedMessage_.expired())
+    {
+        return;
+    }
+
+    if (fits)
+    {
+        if (this->filledFromHistory_ ||
+            !getSettings()->loadTwitchMessageHistoryOnConnect)
+        {
+            return;
+        }
+        if (!channel->roomId().isEmpty() &&
+            !channel->isLoadingRecentMessages())
+        {
+            this->filledFromHistory_ = true;
+            channel->loadOlderMessages(false);
+        }
+        else if (!this->historyRetryQueued_)
+        {
+            this->historyRetryQueued_ = true;
+            QTimer::singleShot(1000, this, [this] {
+                this->historyRetryQueued_ = false;
+                this->loadOlderMessages();
+            });
+        }
+        return;
+    }
+
+    if (this->scrollBar_->getDesiredValue() - this->scrollBar_->getMinimum() >
+            MARGIN ||
+        this->emptyHistoryLoads_ >= MAX_EMPTY_LOADS ||
+        // what's loaded only shows once it isn't paused anymore
+        (this->paused() && this->pauseScrollValueOffset_ > 0))
+    {
+        return;
+    }
+    if (!this->holdsHistory_)
+    {
+        this->holdsHistory_ = true;
+        channel->holdHistory();
+    }
+    if (channel->loadOlderMessages(true))
+    {
+        this->emptyHistoryLoads_++;
+    }
+}
+
 void ChannelView::messageAddedAtStart(std::vector<MessagePtr> &messages)
 {
+    this->emptyHistoryLoads_ = 0;
     if (!this->messageLayoutsMaterialized_)
     {
         const auto retained = this->channel_->countMessages();
@@ -5100,18 +5247,8 @@ void ChannelView::messageAddedAtStart(std::vector<MessagePtr> &messages)
         {
             shiftSelection(this->selection_);
             shiftSelection(this->doubleClickSelection_);
-            if (this->scrollBar_->isAtBottom())
-            {
-                this->scrollBar_->scrollToBottom();
-            }
-            else
-            {
-                this->scrollBar_->offset(qreal(addedMessages.size()));
-            }
-        }
-        if (!this->paused())
-        {
-            this->scrollBar_->offsetMaximum(qreal(addedMessages.size()));
+            this->scrollBar_->shiftForAddedAtStart(
+                qreal(addedMessages.size()));
         }
     }
 
@@ -6381,6 +6518,13 @@ void ChannelView::wheelEvent(QWheelEvent *event)
         }
 
         this->scrollBar_->setDesiredValue(desired, true);
+
+        if (event->angleDelta().y() > 0)
+        {
+            // at the very top nothing moves, so there's no layout to do this
+            this->emptyHistoryLoads_ = 0;
+            this->loadOlderMessages();
+        }
     }
 }
 

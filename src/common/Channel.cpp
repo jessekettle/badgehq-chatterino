@@ -16,6 +16,9 @@
 
 namespace {
 
+/// So a chat that's left scrolled up doesn't grow forever
+constexpr size_t MAX_EXTRA_FOR_NEW = 20'000;
+
 constexpr uint8_t MAX_RECURSION = 64;
 
 struct RecursionGuard {
@@ -167,6 +170,13 @@ void Channel::addMessage(MessagePtr message, MessageContext context,
         }
     }
 
+    // new messages don't push out what someone is reading
+    if (this->historyHolds_ > 0 && this->extraMessages_ < MAX_EXTRA_FOR_NEW &&
+        this->messages_.size() >= this->messages_.limit())
+    {
+        this->setExtraMessages(this->extraMessages_ + 100);
+    }
+
     if (this->messages_.pushBack(message, deleted))
     {
         this->messageRemovedFromStart(deleted);
@@ -251,6 +261,54 @@ void Channel::addMessagesAtStart(const std::vector<MessagePtr> &_messages)
     {
         this->messagesAddedAtStart.invoke(addedMessages);
     }
+}
+
+void Channel::addHistoryAtStart(const std::vector<MessagePtr> &messages)
+{
+    if (this->historyHolds_ > 0)
+    {
+        const auto needed = this->messages_.size() + messages.size();
+        if (needed > this->messages_.limit())
+        {
+            this->setExtraMessages(this->extraMessages_ + needed -
+                                   this->messages_.limit());
+        }
+    }
+    this->addMessagesAtStart(messages);
+}
+
+void Channel::holdHistory()
+{
+    this->historyHolds_++;
+}
+
+void Channel::releaseHistory()
+{
+    assert(this->historyHolds_ > 0);
+    if (--this->historyHolds_ == 0)
+    {
+        this->setExtraMessages(0);
+    }
+}
+
+size_t Channel::extraMessages() const
+{
+    return this->extraMessages_;
+}
+
+void Channel::setExtraMessages(size_t amount)
+{
+    if (amount == this->extraMessages_)
+    {
+        return;
+    }
+    const auto normal = this->messages_.limit() - this->extraMessages_;
+    this->extraMessages_ = amount;
+    for (const auto &message : this->messages_.setLimit(normal + amount))
+    {
+        this->messageRemovedFromStart(message);
+    }
+    this->extraMessagesChanged.invoke(amount);
 }
 
 void Channel::fillInMissingMessages(const std::vector<MessagePtr> &messages)
@@ -450,6 +508,7 @@ void Channel::clearMessages()
 
     this->messages_.clear();
     this->messagesCleared.invoke();
+    this->setExtraMessages(0);
 }
 
 MessagePtr Channel::findMessageByID(QStringView messageID)

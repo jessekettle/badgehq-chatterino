@@ -56,6 +56,30 @@ public:
     }
 
     /**
+     * @brief Change the limit of the queue
+     *
+     * @return the items that no longer fit, oldest first
+     */
+    std::vector<T> setLimit(size_t limit)
+    {
+        std::unique_lock lock(this->mutex_);
+
+        std::vector<T> removed;
+        while (this->buffer_.size() > limit)
+        {
+            removed.push_back(std::move(this->buffer_.front()));
+            this->buffer_.pop_front();
+        }
+        this->limit_ = limit;
+        // released storage is made again once it's needed
+        if (this->buffer_.capacity() != 0)
+        {
+            this->buffer_.set_capacity(limit);
+        }
+        return removed;
+    }
+
+    /**
      * @brief Return true if the buffer is empty
      */
     [[nodiscard]] bool empty() const
@@ -552,7 +576,7 @@ public:
 private:
     mutable std::shared_mutex mutex_;
 
-    const size_t limit_;
+    size_t limit_;
     boost::circular_buffer<T> buffer_;
 };
 

@@ -7,6 +7,7 @@
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
 #include "providers/colors/ColorProvider.hpp"
+#include "providers/seventv/paints/UrlPaint.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
@@ -67,6 +68,7 @@
 #include <array>
 #include <functional>
 #include <limits>
+#include <map>
 #include <vector>
 
 using namespace Qt::StringLiterals;
@@ -1120,8 +1122,8 @@ protected:
         const qreal tabStart = tabStrip.left() + 2;
         const qreal tabAreaWidth = std::max<qreal>(
             0, tabStrip.width() - 4 - TAB_SPACER * (TAB_COUNT - 1));
-        const std::array tabNames{u"yusuf7n"_s, u"itsbr0dyy"_s, u"wyydogg"_s,
-                                  u"randomkid"_s};
+        const std::array tabNames{u"jessekettle"_s, u"itsbr0dyy"_s,
+                                  u"wyydogg"_s, u"pearxs"_s};
         std::array<qreal, TAB_COUNT> tabWidths{};
         qreal naturalWidth = 0;
         const QFontMetricsF tabMetrics(interfaceFont);
@@ -1322,8 +1324,9 @@ protected:
             bool highlighted = false;
             QString linkWord;
             bool system = false;
+            const PreviewPerson *person = nullptr;
         };
-        const std::array<PreviewMessage, 7> chatMessages{
+        const std::array<PreviewMessage, 8> chatMessages{
             PreviewMessage{
                 u"MoltoBenne_"_s,
                 u"nah i finally got this theme right"_s,
@@ -1360,12 +1363,28 @@ protected:
                 u"https://moltorino.com"_s,
             },
             PreviewMessage{
-                u"yusuf7n"_s,
+                u"jessekettle"_s,
                 u"okay wait the pink kinda hard"_s,
-                QColor(u"#f2b45b"_s),
+                QColor(u"#f9a5ff"_s),
                 0,
-                {this->broadcasterBadge_, this->partnerBadge_, nullptr},
-                2,
+                {this->broadcasterBadge_, nullptr, nullptr},
+                1,
+                false,
+                {},
+                false,
+                &this->people_[0],
+            },
+            PreviewMessage{
+                u"Pearxs"_s,
+                u"sign up for bhq at badgehq.xyz"_s,
+                QColor(u"#ffaa00"_s),
+                0,
+                {},
+                0,
+                false,
+                u"badgehq.xyz"_s,
+                false,
+                &this->people_[1],
             },
             PreviewMessage{
                 u"itsbr0dyy"_s,
@@ -1402,6 +1421,8 @@ protected:
             QFont font;
             QBrush brush;
             ImagePtr image;
+            /// Drawn instead of the text, which is still used for shadows
+            QPixmap painted;
         };
         struct PreviewRow {
             QRectF rect;
@@ -1466,11 +1487,30 @@ protected:
                 x += badgeSize + 2;
             }
 
+            if (message.person != nullptr)
+            {
+                for (const auto &badge : message.person->badges)
+                {
+                    PreviewPiece piece;
+                    piece.kind = PreviewPiece::Kind::Image;
+                    piece.image = badge;
+                    piece.imageRect =
+                        QRectF(x, lineTop() + (lineHeight - badgeSize) / 2,
+                               badgeSize, badgeSize);
+                    row.pieces.push_back(std::move(piece));
+                    x += badgeSize + 2;
+                }
+            }
+
             if (!message.system)
             {
                 const auto username = message.username + u":"_s;
                 const qreal usernameWidth =
                     usernameMetrics.horizontalAdvance(username);
+                if (x + usernameWidth > contentRight && x > contentLeft)
+                {
+                    nextLine();
+                }
                 QBrush usernameBrush(message.usernameColor);
                 if (message.paint != 0)
                 {
@@ -1500,6 +1540,25 @@ protected:
                 usernamePiece.text = username;
                 usernamePiece.font = usernameFont;
                 usernamePiece.brush = usernameBrush;
+                if (message.person != nullptr && message.person->paint)
+                {
+                    const auto &paint = message.person->paint;
+                    const auto margins = paint->getShadowMargins(1);
+                    const QSizeF size(
+                        usernameWidth + margins.left() + margins.right() + 1,
+                        usernameMetrics.height() + margins.top() +
+                            margins.bottom());
+                    usernamePiece.painted = paint->getPixmap(
+                        username, usernameFont, message.usernameColor, size, 1,
+                        static_cast<float>(this->devicePixelRatioF()),
+                        margins);
+                    usernamePiece.imageRect =
+                        QRectF(QPointF(x - margins.left(),
+                                       baseline().y() -
+                                           usernameMetrics.ascent() -
+                                           margins.top()),
+                               size);
+                }
                 row.pieces.push_back(std::move(usernamePiece));
                 x += usernameWidth + wordSpacing;
             }
@@ -1585,6 +1644,12 @@ protected:
                         }
                         continue;
                     }
+                    if (pass == RowPass::Content && !piece.painted.isNull())
+                    {
+                        target.drawPixmap(piece.imageRect.topLeft(),
+                                          piece.painted);
+                        continue;
+                    }
                     target.setFont(piece.font);
                     target.setPen(pass == RowPass::Shadow
                                       ? QPen(Qt::black)
@@ -1638,7 +1703,7 @@ protected:
              polished ? u"text"_s : u"focusedText"_s}, interfaceText));
         painter.drawText(channelHeader.adjusted(8, 0, -8, 0),
                          Qt::AlignVCenter | Qt::AlignHCenter,
-                         u"yusuf7n (live)"_s);
+                         u"jessekettle (live)"_s);
         painter.setPen(color(
             {u"colors"_s, u"messages"_s, u"textColors"_s,
              u"chatPlaceholder"_s}, mutedText));
@@ -1703,6 +1768,24 @@ private:
         return pending;
     }
 
+    /// Someone real, with what they wore when this was made
+    struct PreviewPerson {
+        std::vector<ImagePtr> badges;
+        std::shared_ptr<Paint> paint;
+    };
+
+    static ImagePtr builtInImage(const QString &name)
+    {
+        // images are looked up by the address of their pixmap
+        static std::map<QString, QPixmap> pixmaps;
+        auto [it, isNew] = pixmaps.try_emplace(name);
+        if (isNew)
+        {
+            it->second = QPixmap(u":/badgehq/preview/%1.png"_s.arg(name));
+        }
+        return Image::fromResourcePixmap(it->second);
+    }
+
     void rebuildWallpaper()
     {
         this->wallpaper_ = {};
@@ -1747,6 +1830,31 @@ private:
     ImagePtr partnerBadge_;
     ImagePtr broadcasterBadge_;
     ImagePtr subGifterBadge_;
+    const std::array<PreviewPerson, 2> people_{
+        PreviewPerson{
+            .badges = {builtInImage(u"developer"_s),
+                       builtInImage(u"gem-holographic"_s),
+                       builtInImage(u"7tv"_s), builtInImage(u"partner"_s)},
+            .paint = std::make_shared<UrlPaint>(
+                u"TwitchCon 2023 Paris"_s, u"preview-jessekettle"_s,
+                builtInImage(u"jessekettle-paint"_s),
+                std::vector<PaintDropShadow>{
+                    {0, 0, 1, QColor(66, 173, 255, 255)},
+                    {0.5F, 0.5F, 0.5F, QColor(13, 13, 13)},
+                    {-0.5F, -0.5F, 0.5F, QColor(13, 13, 13)},
+                    {-0.5F, 1, 0.5F, QColor(13, 13, 13)},
+                    {1, -0.5F, 0.5F, QColor(13, 13, 13)},
+                }),
+        },
+        PreviewPerson{
+            .badges = {builtInImage(u"contributor"_s),
+                       builtInImage(u"gem-amethyst"_s)},
+            .paint = std::make_shared<UrlPaint>(
+                u"Stormy Night"_s, u"preview-pearxs"_s,
+                builtInImage(u"pearxs-paint"_s),
+                std::vector<PaintDropShadow>{{0, 0, 1.5F, QColor(0, 0, 0)}}),
+        },
+    };
 };
 
 class TypographyPreviewWidget final : public QWidget

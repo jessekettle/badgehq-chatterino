@@ -384,6 +384,10 @@ private:
     void messagePrepended(MessagePtr &message, const MessagePtr &evicted);
     void messageAddedAtStart(std::vector<MessagePtr> &messages);
     void messageRemoveFromStart(MessagePtr &message);
+    /// Makes room for as many messages as the underlying channel has
+    void setExtraMessages(size_t amount);
+    void loadOlderMessages();
+    void releaseHistory();
     void messageReplaced(size_t hint, const MessagePtr &prev,
                          const MessagePtr &replacement);
     void messagesUpdated();
@@ -591,6 +595,13 @@ private:
     LimitedQueue<MessageLayoutPtr> messages_;
 
     bool messageLayoutsMaterialized_ = true;
+
+    /// Whether underlyingChannel_ keeps its history for this view
+    bool holdsHistory_ = false;
+    bool filledFromHistory_ = false;
+    bool historyRetryQueued_ = false;
+    /// Loads since the last one that had something for this view
+    int emptyHistoryLoads_ = 0;
 
     bool newestFirstAutoModOrder_ = false;
 

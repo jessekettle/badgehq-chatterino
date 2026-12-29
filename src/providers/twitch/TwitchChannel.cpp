@@ -4874,6 +4874,11 @@ void TwitchChannel::setSendWait(int seconds)
     }
 }
 
+bool TwitchChannel::loadOlderMessages(bool showEnd)
+{
+    return this->olderMessages_.load(showEnd);
+}
+
 bool TwitchChannel::isLoadingRecentMessages() const
 {
     return this->loadingRecentMessages_.test();

@@ -420,6 +420,7 @@ public:
     BoolSetting badgehqRoundPictures = {"/badgehq/roundPictures", true};
     IntSetting badgehqUsercardSize = {"/badgehq/usercardSize", 100};
     BoolSetting badgehqFadeUsercards = {"/badgehq/fadeUsercards", true};
+    BoolSetting badgehqScrollBack = {"/badgehq/scrollBack", true};
     BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};
     BoolSetting moltorinoVanity = {"/badgehq/moltorinoVanity", true};
     BoolSetting badgehqEnterPicks = {"/badgehq/enterPicksSuggestion", false};

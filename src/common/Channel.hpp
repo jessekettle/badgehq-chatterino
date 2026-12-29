@@ -84,6 +84,8 @@ public:
     pajlada::Signals::Signal<const std::vector<MessagePtr> &> filledInMessages;
     pajlada::Signals::NoArgSignal displayNameChanged;
     pajlada::Signals::NoArgSignal messagesCleared;
+    /// Invoked with the new amount, see #extraMessages
+    pajlada::Signals::Signal<size_t> extraMessagesChanged;
 
     Type getType() const;
     const QString &getName() const;
@@ -119,6 +121,19 @@ public:
         std::optional<MessageFlags> overridingFlags = std::nullopt) final;
     void prependMessage(MessagePtr message);
     void addMessagesAtStart(const std::vector<MessagePtr> &messages_);
+
+    /// Adds older messages. They're kept past the message limit while a view
+    /// is scrolled up, see #holdHistory.
+    void addHistoryAtStart(const std::vector<MessagePtr> &messages);
+
+    /// Each hold needs a release. After the last one the channel goes back to
+    /// its normal message limit.
+    void holdHistory();
+    void releaseHistory();
+
+    /// How many messages fit on top of the normal limit
+    size_t extraMessages() const;
+    void setExtraMessages(size_t amount);
 
     void addSystemMessage(const QString &contents,
                           MessageFlags extraFlags = {});
@@ -189,6 +204,8 @@ private:
     const QString name_;
     const QString prefixedName_;
     LimitedQueue<MessagePtr> messages_;
+    size_t extraMessages_ = 0;
+    size_t historyHolds_ = 0;
     Type type_;
     bool anythingLogged_ = false;
     uint8_t recursionCount_ = 0;

@@ -665,6 +665,8 @@ set(SOURCE_FILES
         providers/twitch/api/TwitchGifs.cpp
         providers/twitch/api/TwitchGifs.hpp
         providers/twitch/api/TwitchGql.cpp
+        providers/twitch/OlderMessages.cpp
+        providers/twitch/OlderMessages.hpp
         providers/twitch/TwitchChannel.cpp
         providers/twitch/TwitchChannel.hpp
         providers/twitch/TwitchCommon.cpp

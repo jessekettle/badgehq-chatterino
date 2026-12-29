@@ -176,6 +176,14 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"paint", "tab", "tabs", "7tv"})
         ->addTo(layout);
 
+    layout.addTitle("Chat");
+    SettingWidget::checkbox("Load older messages when you scroll up",
+                            s.badgehqScrollBack)
+        ->addKeywords({"history", "logs", "scroll", "older", "zonian"})
+        ->setTooltip("Keeps going back for as long as the public logs on "
+                     "logs.zonian.dev have the channel's chat")
+        ->addTo(layout);
+
     layout.addTitle("Chat box");
     SettingWidget::checkbox("Enter picks the top emote or name",
                             s.badgehqEnterPicks)

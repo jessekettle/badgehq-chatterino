@@ -70,6 +70,10 @@ public:
     bool shouldHandleMouseEvents() const;
 
     void offset(qreal value);
+    /// Keeps the place in chat when messages are added above it, also halfway
+    /// through a smooth scroll
+    void shiftForAddedAtStart(qreal amount);
+    void setHighlightsLimit(size_t limit);
     pajlada::Signals::NoArgSignal &getCurrentValueChanged();
     pajlada::Signals::NoArgSignal &getDesiredValueChanged();
     void setCurrentValue(qreal value);
@@ -109,7 +113,7 @@ private:
 
     QPropertyAnimation currentValueAnimation_;
 
-    const size_t highlightsLimit_;
+    size_t highlightsLimit_;
     boost::circular_buffer<ScrollbarHighlight> highlights_;
 
     bool atBottom_{true};
