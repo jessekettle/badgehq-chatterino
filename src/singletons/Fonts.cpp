@@ -229,6 +229,19 @@ bool registerBundledFonts()
     static bool available = false;
 
     std::call_once(once, [] {
+        // the site's fonts, for the settings
+        for (const auto &path : {
+                 QStringLiteral(":/fonts/Inter/Inter-Regular.ttf"),
+                 QStringLiteral(":/fonts/Inter/Inter-Bold.ttf"),
+                 QStringLiteral(":/fonts/Sora/Sora-Bold.ttf"),
+             })
+        {
+            if (QFontDatabase::addApplicationFont(path) < 0)
+            {
+                qWarning() << "Could not load the bundled font:" << path;
+            }
+        }
+
         const std::array paths{
             QStringLiteral(":/fonts/Gabarito/Gabarito-Regular.ttf"),
             QStringLiteral(":/fonts/Gabarito/Gabarito-Medium.ttf"),

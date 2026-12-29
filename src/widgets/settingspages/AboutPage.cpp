@@ -172,6 +172,12 @@ AboutPage::AboutPage()
             addLicense(form.getElement(), "Gabarito",
                        "https://github.com/google/fonts/tree/main/ofl/gabarito",
                        ":/fonts/Gabarito/OFL.txt");
+            addLicense(form.getElement(), "Inter",
+                       "https://github.com/rsms/inter",
+                       ":/fonts/Inter/OFL.txt");
+            addLicense(form.getElement(), "Sora",
+                       "https://github.com/sora-xor/sora-font",
+                       ":/fonts/Sora/OFL.txt");
             addLicense(form.getElement(), "Keychain",
                        "https://github.com/hrantzsch/keychain",
                        ":/licenses/keychain.txt");

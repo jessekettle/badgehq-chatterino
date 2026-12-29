@@ -2913,6 +2913,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
             this->applyBadgeHQProfile(QJsonObject(this->badgehqProfile_));
         },
         this->signalHolder_, false);
+    getSettings()->badgehqRoundPictures.connect(
+        [this](bool round) {
+            this->ui_.avatarButton->setRound(round);
+        },
+        this->signalHolder_);
     getSettings()->badgehqUsercardAllBadges.connect(
         [this](bool) {
             this->applyBadgeHQProfile(QJsonObject(this->badgehqProfile_));
@@ -3421,9 +3426,11 @@ void UserInfoPopup::placeCardParts()
     {
         // a fifth bigger than the picture
         const auto *avatar = this->ui_.avatarButton;
-        const auto grow = avatar->width() / 10;
-        frame->setGeometry(QRect(avatar->mapTo(this, QPoint{}), avatar->size())
-                               .adjusted(-grow, -grow, grow, grow));
+        const auto picture = avatar->pictureRect();
+        const auto grow = picture.width() / 10;
+        frame->setGeometry(
+            QRect(avatar->mapTo(this, picture.topLeft()), picture.size())
+                .adjusted(-grow, -grow, grow, grow));
         frame->raise();
     }
     this->ui_.cardEdge->setGeometry(this->rect());

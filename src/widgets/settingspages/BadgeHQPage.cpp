@@ -151,6 +151,10 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
                      "they set them up, whatever is switched off under "
                      "Sources. Their messages still follow your chat.")
         ->addTo(layout);
+    SettingWidget::checkbox("Round profile pictures", s.badgehqRoundPictures)
+        ->addKeywords({"usercard", "avatar", "pfp", "circle", "square"})
+        ->setTooltip("JilTV frames are made for round pictures")
+        ->addTo(layout);
     SettingWidget::checkbox("Show BadgeHQ looks", s.badgehqUsercards)
         ->addKeywords({"usercard", "backdrop", "border", "profile"})
         ->setTooltip("People's worn badges, painted name, leaderboard place, "

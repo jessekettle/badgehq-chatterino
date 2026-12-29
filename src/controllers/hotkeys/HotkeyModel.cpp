@@ -7,6 +7,7 @@
 #include "common/QLogging.hpp"
 #include "controllers/hotkeys/Hotkey.hpp"
 #include "util/StandardItemHelper.hpp"
+#include "widgets/helper/SettingsTheme.hpp"
 
 namespace chatterino {
 
@@ -24,7 +25,7 @@ std::shared_ptr<Hotkey> HotkeyModel::getItemFromRow(
 void HotkeyModel::getRowFromItem(const std::shared_ptr<Hotkey> &item,
                                  std::vector<QStandardItem *> &row)
 {
-    QFont font("Segoe UI", 10);
+    QFont font = settingsFont();
 
     if (!item->validAction())
     {
@@ -48,7 +49,7 @@ int HotkeyModel::beforeInsert(const std::shared_ptr<Hotkey> &item,
         auto newRow = this->createRow();
 
         setStringItem(newRow[0], category, false, false);
-        newRow[0]->setData(QFont("Segoe UI Light", 16), Qt::FontRole);
+        newRow[0]->setData(settingsHeadingFont(), Qt::FontRole);
 
         for (unsigned long i = 1; i < newRow.size(); i++)
         {

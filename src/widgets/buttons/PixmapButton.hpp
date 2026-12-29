@@ -21,6 +21,12 @@ public:
 
     void setMarginEnabled(bool enableMargin);
 
+    /// Cuts the picture to a circle
+    void setRound(bool round);
+
+    /// Where the picture is, inside the margin
+    [[nodiscard]] QRect pictureRect() const;
+
 protected:
     void paintContent(QPainter &painter) override;
 
@@ -28,6 +34,7 @@ private:
     QPixmap pixmap_;
     QPixmap resizedPixmap_;
     bool marginEnabled_ = true;
+    bool round_ = false;
 };
 
 }

@@ -417,6 +417,7 @@ public:
     /// The badges at the top of a usercard ignore the switches
     BoolSetting badgehqUsercardAllBadges = {"/badgehq/usercardAllBadges",
                                             true};
+    BoolSetting badgehqRoundPictures = {"/badgehq/roundPictures", true};
     IntSetting badgehqUsercardSize = {"/badgehq/usercardSize", 100};
     BoolSetting badgehqFadeUsercards = {"/badgehq/fadeUsercards", true};
     BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};

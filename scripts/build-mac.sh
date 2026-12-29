@@ -2,7 +2,7 @@
 # Builds BadgeHQ Chatterino for the Mac it runs on, into build-mac/.
 #   scripts/build-mac.sh            build
 #   scripts/build-mac.sh --install  build and put it in Applications
-# Needs Homebrew and the Xcode command line tools.
+# Needs Homebrew and Xcode 26 or its command line tools.
 set -euo pipefail
 
 QT_VERSION=6.9.3
@@ -11,6 +11,10 @@ APP=BadgeHQChatterino.app
 [ "$(uname -s)" = Darwin ] || { echo "This only runs on a Mac."; exit 1; }
 command -v brew > /dev/null || { echo "Install Homebrew first: https://brew.sh"; exit 1; }
 xcode-select -p > /dev/null 2>&1 || { echo "Run this first: xcode-select --install"; exit 1; }
+
+printf '#include <stop_token>\nstd::stop_token t;\n' |
+    c++ -std=c++20 -fsyntax-only -x c++ - 2> /dev/null ||
+    { echo "Update Xcode (or its command line tools) to version 26 first."; exit 1; }
 
 cd "$(dirname "$0")/.."
 root="$PWD"
@@ -58,7 +62,7 @@ cmake -G Ninja \
     -DMOLTORINO_VELOPACK=OFF \
     -DBUILD_TESTS="${BUILD_TESTS:-OFF}" \
     "$root"
-cmake --build . --target chatterino
+cmake --build . --target chatterino -- -k 0
 if [ "${BUILD_TESTS:-OFF}" = ON ]; then
     cmake --build . --target badgehq-test
     ./bin/badgehq-test

@@ -591,7 +591,8 @@ void BaseWindow::applySettingsStylesheet()
         stylesheet.replace(QStringLiteral("font-family: \"Segoe UI\";"),
                            QStringLiteral("font-family: \"%1\";").arg(family));
         stylesheet.replace(QStringLiteral("font-family: \"Segoe UI light\";"),
-                           QStringLiteral("font-family: \"%1\";").arg(family));
+                           QStringLiteral("font-family: \"%1\"; font-weight: 700;")
+                               .arg(appearance.headingFontFamily));
     }
     if (appearance.interfaceFontSize > 0)
     {

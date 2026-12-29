@@ -4,6 +4,9 @@
 
 #include "widgets/buttons/PixmapButton.hpp"
 
+#include <QBrush>
+#include <QPainter>
+
 namespace {
 
 void resizePixmap(QPixmap &target, const QPixmap &source, const QSize &size,
@@ -66,6 +69,38 @@ void PixmapButton::paintContent(QPainter &painter)
     }
     painter.setOpacity(this->currentContentOpacity());
 
+    const auto rect = this->pictureRect();
+    resizePixmap(this->resizedPixmap_, this->pixmap_, rect.size(),
+                 this->devicePixelRatio());
+
+    if (this->round_)
+    {
+        // a brush has smooth edges, a clip path doesn't
+        QBrush brush(this->resizedPixmap_);
+        brush.setTransform(QTransform::fromTranslate(rect.x(), rect.y()));
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(brush);
+        painter.drawEllipse(rect);
+        painter.restore();
+    }
+    else
+    {
+        painter.drawPixmap(rect, this->resizedPixmap_);
+    }
+
+    painter.setOpacity(1);
+}
+
+void PixmapButton::setRound(bool round)
+{
+    this->round_ = round;
+    this->update();
+}
+
+QRect PixmapButton::pictureRect() const
+{
     QRect rect = this->rect();
 
     int shift = 0;
@@ -81,13 +116,7 @@ void PixmapButton::paintContent(QPainter &painter)
     rect.setRight(rect.right() - (2 * shift));
     rect.moveTop(shift);
     rect.setBottom(rect.bottom() - (2 * shift));
-
-    resizePixmap(this->resizedPixmap_, this->pixmap_, rect.size(),
-                 this->devicePixelRatio());
-
-    painter.drawPixmap(rect, this->resizedPixmap_);
-
-    painter.setOpacity(1);
+    return rect;
 }
 
 }
