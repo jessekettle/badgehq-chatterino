@@ -4,6 +4,7 @@
 - Minor: Added Twitch, BadgeHQ and 3rd party badge buttons to usercards.
 - Minor: Added `/card <username>`, a shorter `/usercard`.
 - Minor: Added a setting for usercard size.
+- Minor: Usercards can be resized from any edge or corner.
 - Minor: Usercards now start plain and fade into the person's own look.
 - Minor: Channel names on tabs now show in their 7TV paint.
 - Minor: Added BadgeHQ and BadgeHQ Light themes.

@@ -21,6 +21,12 @@
 #include <algorithm>
 #include <chrono>
 
+#ifdef USEWINSDK
+#    include <Windows.h>
+// after Windows.h
+#    include <windowsx.h>
+#endif
+
 namespace chatterino {
 
 namespace {
@@ -169,6 +175,130 @@ bool DraggablePopup::resizeEnabled() const
 {
     return this->resizeMode_ == ResizeMode::Always ||
            getSettings()->allowPopupResize;
+}
+
+bool DraggablePopup::resizesFromEdges() const
+{
+    return this->sizeSetting_ != nullptr && this->resizeEnabled() &&
+           !this->isMaximized() && !this->isFullScreen();
+}
+
+bool DraggablePopup::nativeEvent(const QByteArray &eventType, void *message,
+                                 qintptr *result)
+{
+#ifdef USEWINSDK
+    // windows with a frame are resized by Windows
+    if (this->closeAutomatically_)
+    {
+        auto *msg = static_cast<MSG *>(message);
+        const QPoint at(GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam));
+        switch (msg->message)
+        {
+            case WM_NCLBUTTONDOWN: {
+                Qt::Edges edges;
+                const auto hit = msg->wParam;
+                edges.setFlag(Qt::LeftEdge, hit == HTLEFT || hit == HTTOPLEFT ||
+                                                hit == HTBOTTOMLEFT);
+                edges.setFlag(Qt::RightEdge, hit == HTRIGHT ||
+                                                 hit == HTTOPRIGHT ||
+                                                 hit == HTBOTTOMRIGHT);
+                edges.setFlag(Qt::TopEdge, hit == HTTOP || hit == HTTOPLEFT ||
+                                               hit == HTTOPRIGHT);
+                edges.setFlag(Qt::BottomEdge, hit == HTBOTTOM ||
+                                                  hit == HTBOTTOMLEFT ||
+                                                  hit == HTBOTTOMRIGHT);
+                if (!edges || !this->resizesFromEdges())
+                {
+                    break;
+                }
+                this->dragEdges_ = edges;
+                this->dragStartGeometry_ = this->geometry();
+                this->dragStartPos_ = at;
+                this->resizing_ = true;
+                SetCapture(msg->hwnd);
+                *result = 0;
+                return true;
+            }
+            case WM_MOUSEMOVE: {
+                if (!this->dragEdges_)
+                {
+                    break;
+                }
+                if ((msg->wParam & MK_LBUTTON) == 0)
+                {
+                    this->stopEdgeDrag();
+                    break;
+                }
+                POINT p{at.x(), at.y()};
+                ClientToScreen(msg->hwnd, &p);
+                this->dragEdge((QPoint(p.x, p.y) - this->dragStartPos_) /
+                               this->devicePixelRatio());
+                *result = 0;
+                return true;
+            }
+            case WM_LBUTTONUP: {
+                if (!this->dragEdges_)
+                {
+                    break;
+                }
+                this->stopEdgeDrag();
+                *result = 0;
+                return true;
+            }
+            case WM_CAPTURECHANGED: {
+                this->stopEdgeDrag();
+                break;
+            }
+            default:
+                break;
+        }
+    }
+#endif
+    return BaseWindow::nativeEvent(eventType, message, result);
+}
+
+void DraggablePopup::dragEdge(QPoint moved)
+{
+    // the other side stays where it is
+    auto rect = this->dragStartGeometry_;
+    const auto width = [this](int wanted) {
+        return std::clamp(wanted, this->minimumWidth(), this->maximumWidth());
+    };
+    const auto height = [this](int wanted) {
+        return std::clamp(wanted, this->minimumHeight(),
+                          this->maximumHeight());
+    };
+    if (this->dragEdges_.testFlag(Qt::LeftEdge))
+    {
+        rect.setLeft(rect.right() + 1 - width(rect.width() - moved.x()));
+    }
+    else if (this->dragEdges_.testFlag(Qt::RightEdge))
+    {
+        rect.setWidth(width(rect.width() + moved.x()));
+    }
+    if (this->dragEdges_.testFlag(Qt::TopEdge))
+    {
+        rect.setTop(rect.bottom() + 1 - height(rect.height() - moved.y()));
+    }
+    else if (this->dragEdges_.testFlag(Qt::BottomEdge))
+    {
+        rect.setHeight(height(rect.height() + moved.y()));
+    }
+    this->setGeometry(rect);
+}
+
+void DraggablePopup::stopEdgeDrag()
+{
+    if (!this->dragEdges_)
+    {
+        return;
+    }
+    this->dragEdges_ = {};
+    this->resizing_ = false;
+#ifdef USEWINSDK
+    ReleaseCapture();
+#endif
+    this->savePopupSize();
 }
 
 bool DraggablePopup::hasCustomSize() const

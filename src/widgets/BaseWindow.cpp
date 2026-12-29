@@ -1522,6 +1522,44 @@ bool BaseWindow::handleNCHITTEST(MSG *msg, long *result)
 
     if (this->flags_.has(FramelessDraggable))
     {
+        if (this->resizesFromEdges())
+        {
+            const auto edge = std::max(5, qRound(6 * this->scale()));
+            const auto corner = std::max(12, qRound(16 * this->scale()));
+            const auto right = this->width() - 1 - x;
+            const auto bottom = this->height() - 1 - y;
+            const bool wide = this->minimumWidth() != this->maximumWidth();
+            const bool tall = this->minimumHeight() != this->maximumHeight();
+            if (std::min({x, y, right, bottom}) < edge)
+            {
+                // corners reach further along the edges
+                const bool onLeft = wide && x < corner;
+                const bool onRight = wide && right < corner;
+                const bool onTop = tall && y < corner;
+                const bool onBottom = tall && bottom < corner;
+                if (onTop && (onLeft || onRight))
+                {
+                    *result = onLeft ? HTTOPLEFT : HTTOPRIGHT;
+                    return true;
+                }
+                if (onBottom && (onLeft || onRight))
+                {
+                    *result = onLeft ? HTBOTTOMLEFT : HTBOTTOMRIGHT;
+                    return true;
+                }
+                if (wide && std::min(x, right) < edge)
+                {
+                    *result = x < right ? HTLEFT : HTRIGHT;
+                    return true;
+                }
+                if (tall && std::min(y, bottom) < edge)
+                {
+                    *result = y < bottom ? HTTOP : HTBOTTOM;
+                    return true;
+                }
+            }
+        }
+
         *result = 0;
         bool client = false;
 

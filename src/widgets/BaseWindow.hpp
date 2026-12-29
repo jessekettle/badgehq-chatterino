@@ -153,6 +153,12 @@ protected:
 
 private:
     bool closesOnMinimize() const;
+
+    /// Lets a frameless window be resized from its edges and corners
+    virtual bool resizesFromEdges() const
+    {
+        return false;
+    }
     void applySettingsStylesheet();
     void init();
 

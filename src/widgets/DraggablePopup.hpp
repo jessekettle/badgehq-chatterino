@@ -31,6 +31,9 @@ protected:
                       bool rememberSize = true,
                       ResizeMode resizeMode = ResizeMode::Setting);
     bool hasCustomSize() const;
+    bool resizesFromEdges() const override;
+    bool nativeEvent(const QByteArray &eventType, void *message,
+                     qintptr *result) override;
     QSize preferredSize(QSize fallback) const;
     void applyPopupSize(QSize suggestedSize, QSize minimumSize = {});
     void resizeEvent(QResizeEvent *event) override;
@@ -56,10 +59,16 @@ private:
     bool resizeEnabled() const;
     void savePopupSize();
     void positionSizeGrip();
+    void dragEdge(QPoint moved);
+    void stopEdgeDrag();
     QSizeSetting *sizeSetting_ = nullptr;
     QWidget *sizeGrip_ = nullptr;
     QSize customSize_;
     bool resizing_ = false;
+    /// The edge or corner being dragged
+    Qt::Edges dragEdges_;
+    QRect dragStartGeometry_;
+    QPoint dragStartPos_;
     bool applyingSize_ = false;
     bool sizeDirty_ = false;
     QTimer saveSizeTimer_;
