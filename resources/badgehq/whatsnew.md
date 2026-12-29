@@ -1,7 +1,9 @@
-- Minor: Badge sources follow badgehq.xyz, so new ones show up here without an update.
 - Major: Added badges from every source on BadgeHQ to chat.
 - Major: Added BadgeHQ looks to usercards, with the person's backdrop, border, badges and painted name.
 - Major: Added BadgeHQ badges to `/vanity`, and an Order tab that reorders and disables your badges on BadgeHQ.
+- Major: Chats keep loading older messages as you scroll up, as far back as the public logs go. There's a switch for it in the BadgeHQ settings.
+- Major: Changing a filter or highlight updates the messages already in chat, not just new ones.
+- Minor: Badge sources follow badgehq.xyz, so new ones show up here without an update.
 - Minor: Added Twitch, BadgeHQ and 3rd party badge buttons to usercards.
 - Minor: Added `/card <username>`, a shorter `/usercard`.
 - Minor: Added a setting for usercard size.
@@ -12,10 +14,8 @@
 - Minor: Channel names on tabs now show in their 7TV paint.
 - Minor: Added BadgeHQ and BadgeHQ Light themes.
 - Minor: Added tab and typing animations.
-- Major: Chats keep loading older messages as you scroll up, as far back as the public logs go. There's a switch for it in the BadgeHQ settings.
 - Minor: The settings use the same fonts as the BadgeHQ site.
 - Minor: Profile pictures on usercards are round, so frames fit around them.
-- Major: Changing a filter or highlight updates the messages already in chat, not just new ones.
 - Minor: One user highlight can hold a whole list of people. Paste names or a filter into Add list.
 - Minor: Highlights can be turned off without deleting them, and duplicated with all their settings.
 - Minor: Added a switch that turns every badge on or off.
