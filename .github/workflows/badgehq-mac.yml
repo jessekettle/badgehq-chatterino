@@ -26,6 +26,7 @@ jobs:
         with:
           path: build-mac/tools
           key: badgehq-mac-${{ hashFiles('scripts/build-mac.sh', '.CI/build-video-dependencies.sh') }}
+          restore-keys: badgehq-mac-
 
       - name: Build
         run: BUILD_TESTS=ON scripts/build-mac.sh
@@ -36,6 +37,21 @@ jobs:
         with:
           path: build-mac/tools
           key: ${{ steps.tools.outputs.cache-primary-key }}
+
+      - name: Open it
+        run: |
+          build-mac/BadgeHQChatterino.app/Contents/MacOS/BadgeHQChatterino > app.log 2>&1 &
+          pid=$!
+          sleep 20
+          screencapture -x app.png || true
+          kill -0 $pid || { tail -50 app.log; exit 1; }
+          kill $pid
+
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('app.png') != ''
+        with:
+          name: picture
+          path: app.png
 
       - name: Zip
         run: ditto -c -k --keepParent build-mac/BadgeHQChatterino.app BadgeHQChatterino-mac.zip

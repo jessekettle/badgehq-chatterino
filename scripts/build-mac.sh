@@ -72,8 +72,14 @@ echo "== Bundle"
 # reads the AVIF pictures 7TV uses
 [ -f kimg.zip ] || curl -fsSL -o kimg.zip \
     "https://github.com/nerixyz/kimageformats-binaries/releases/download/cont/kimageformats-macos-14-$QT_VERSION.zip"
+# only programs can be next to the program, or it can't be signed
+contents="bin/$APP/Contents"
+mkdir -p "$contents/Resources/licenses"
+mv "$contents/MacOS/support/media/licenses" "$contents/Resources/licenses/media"
 unset Qt5_DIR
 Qt6_DIR="$qt" MACOS_CODESIGN_CERTIFICATE=- bash "$root/.CI/MacDeploy.sh"
+# for databases the app doesn't use
+rm -f "$APP"/Contents/PlugIns/sqldrivers/libqsql{odbc,psql,mimer}.dylib
 if find "$APP" -type f -perm -u+x -exec otool -L {} + 2> /dev/null |
     grep -E "^[[:space:]]+(/opt/homebrew|/usr/local|$build)"; then
     echo "Works on this Mac only: the app uses the files above from outside itself."
