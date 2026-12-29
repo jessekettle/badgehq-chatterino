@@ -34,7 +34,6 @@ $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
 if (-not $crt) { throw 'The C++ runtime files were not found' }
 Copy-Item "$($crt.FullName)\*.dll" $stage
 
-# same Velopack version as .CI/package-velopack.ps1
 $tools = "$Output\vpk-1.2.0"
 $zip = "$tools\vpk.zip"
 $hash = '3e458a676be46d1122e522312db18411f36ea8c70e586f81a676695d43f89dbc'
