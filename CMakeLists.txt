@@ -105,8 +105,11 @@ if(BUILD_BENCHMARKS)
     list(APPEND VCPKG_MANIFEST_FEATURES "benchmarks")
 endif()
 
+# the Moltorino version this is based on, sent to the services it talks to
+set(MOLTORINO_BASE_VERSION 15.5.1)
+
 project(chatterino
-    VERSION 15.5.1
+    VERSION 1.0.0
     DESCRIPTION "BadgeHQ Chatterino chat client"
     HOMEPAGE_URL "https://www.badgehq.xyz/"
 )

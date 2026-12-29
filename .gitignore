@@ -148,3 +148,6 @@ aqtinstall.log
 /build_*/
 /cmake-build-*/
 /out/
+
+# shop art, copied in with tools/badgehq-card-art.mjs. Without it usercards use plain colours
+/resources/badgehq/card/scenes/

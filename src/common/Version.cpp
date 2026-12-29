@@ -30,7 +30,7 @@ Version::Version()
         this->fullVersion_ += "Nightly ";
     }
 
-    this->fullVersion_ += this->version_;
+    this->fullVersion_ += this->appVersion();
 
 #ifndef NDEBUG
     this->fullVersion_ += " DEBUG";
@@ -62,6 +62,11 @@ const Version &Version::instance()
 const QString &Version::version() const
 {
     return this->version_;
+}
+
+QString Version::appVersion() const
+{
+    return QStringLiteral(BADGEHQ_VERSION);
 }
 
 const QString &Version::internalVersion() const

@@ -57,7 +57,7 @@ void showBadgeHQNews(QWidget *parent)
     layout->addWidget(new Label(window, "BadgeHQ Chatterino Changelog",
                                 FontStyle::UiMediumBold));
     layout->addWidget(
-        new Label(window, u"Version "_s + Version::instance().version()));
+        new Label(window, u"Version "_s + Version::instance().appVersion()));
 
     auto *text = new QTextBrowser(window);
     text->setFrameShape(QFrame::NoFrame);

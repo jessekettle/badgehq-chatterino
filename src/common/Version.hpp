@@ -18,6 +18,8 @@ public:
     static const Version &instance();
 
     const QString &version() const;
+    /// BadgeHQ Chatterino's own version, version() is Moltorino's
+    QString appVersion() const;
     const QString &internalVersion() const;
     const QString &commitHash() const;
     const QString &fullCommit() const;

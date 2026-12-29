@@ -123,7 +123,7 @@ int main(int argc, char **argv)
     QApplication a(argc, argv);
 
     QCoreApplication::setApplicationName("BadgeHQChatterino");
-    QCoreApplication::setApplicationVersion(Version::instance().version());
+    QCoreApplication::setApplicationVersion(Version::instance().appVersion());
     QCoreApplication::setOrganizationDomain("chatterino.com");
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
 
