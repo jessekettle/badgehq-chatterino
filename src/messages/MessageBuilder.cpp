@@ -2912,13 +2912,15 @@ HighlightAlert MessageBuilder::parseHighlights(Communi::TagsRef tags,
                                                const QString &originalMessage,
                                                const MessageParseArgs &args)
 {
+    auto badges = parseBadgeTag(tags);
+    getApp()->getHighlights()->remember(this->message(), args, badges,
+                                        originalMessage);
     if (getSettings()->isBlacklistedUser(this->message().loginName))
     {
         // Do nothing. We ignore highlights from this user.
         return {};
     }
 
-    auto badges = parseBadgeTag(tags);
     auto [highlighted, highlightResult] = getApp()->getHighlights()->check(
         args, badges, this->message().loginName, originalMessage,
         this->message().flags, this->message().platform, this->message().userID,

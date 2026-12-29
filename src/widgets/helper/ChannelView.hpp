@@ -376,6 +376,10 @@ private:
     void setChannel(const ChannelPtr &channel,
                     std::vector<MessagePtr> snapshot);
     void refilterMessages(std::vector<MessagePtr> snapshot);
+    /// Like #refilterMessages, but a cleared chat stays clear and messages the
+    /// channel already dropped are kept
+    void refilterKeepingMessages();
+    void refreshHighlights();
     void replaceFilteredMessage(size_t index, const MessagePtr &previous,
                                 const MessagePtr &replacement);
 
@@ -531,6 +535,7 @@ private:
     bool showScrollBar_ = false;
 
     FilterSetPtr channelFilters_;
+    bool hasFilters_ = false;
 
     // Returns true if message should be included
     bool shouldIncludeMessage(const MessagePtr &message) const;

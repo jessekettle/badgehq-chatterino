@@ -15,6 +15,8 @@
 - Major: Chats keep loading older messages as you scroll up, as far back as the public logs go. There's a switch for it in the BadgeHQ settings.
 - Minor: The settings use the same fonts as the BadgeHQ site.
 - Minor: Profile pictures on usercards are round, so frames fit around them.
+- Major: Changing a filter or highlight updates the messages already in chat, not just new ones.
+- Minor: One user highlight can hold a whole list of people. Paste names or a filter into Add list.
 - Minor: Highlights can be turned off without deleting them, and duplicated with all their settings.
 - Bugfix: Very big animated badges show on usercards.
 - Minor: Added a switch that turns every badge on or off.

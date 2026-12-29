@@ -3,6 +3,7 @@
 #include "Application.hpp"
 #include "controllers/emotes/EmoteController.hpp"
 #include "controllers/highlights/HighlightController.hpp"
+#include "controllers/highlights/HighlightSource.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
@@ -243,15 +244,24 @@ void appendRoleBadge(YouTubeMessageBuilder &builder, const EmotePtr &badge,
 HighlightAlert processHighlights(YouTubeMessageBuilder &builder,
                                  const YouTubeMessage &source)
 {
+    MessageParseArgs args;
+
+    args.isSubscriptionMessage =
+        source.kind == YouTubeMessageKind::MembershipMilestone;
+    getApp()->getHighlights()->remember(builder.message(), args, {},
+                                        source.text);
+    if (source.kind == YouTubeMessageKind::SuperChat)
+    {
+        builder->highlightSource->alwaysHighlighted = true;
+        builder->highlightSource->ownColor =
+            std::make_shared<QColor>(YOUTUBE_SUPPORT_HIGHLIGHT);
+    }
+
     if (getSettings()->isBlacklistedUser(builder->loginName))
     {
         return {};
     }
 
-    MessageParseArgs args;
-
-    args.isSubscriptionMessage =
-        source.kind == YouTubeMessageKind::MembershipMilestone;
     auto [highlighted, result] = getApp()->getHighlights()->check(
         args, {}, builder->loginName, source.text, builder->flags,
         MessagePlatform::YouTube, builder->userID, builder->channelName);

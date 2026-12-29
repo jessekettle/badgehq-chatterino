@@ -49,12 +49,14 @@ bool HighlightPhrase::operator==(const HighlightPhrase &other) const
                     this->hasAlert_, this->isRegex_, this->isCaseSensitive_,
                     this->soundUrl_, this->color_, this->matchColor_,
                     this->matchStyle_, this->matchPaintID_,
-                    this->channelScope_, this->enabled_) ==
+                    this->channelScope_, this->enabled_,
+                    this->users_) ==
            std::tie(other.pattern_, other.showInMentions_, other.hasSound_,
                     other.hasAlert_, other.isRegex_, other.isCaseSensitive_,
                     other.soundUrl_, other.color_, other.matchColor_,
                     other.matchStyle_, other.matchPaintID_,
-                    other.channelScope_, other.enabled_);
+                    other.channelScope_, other.enabled_,
+                    other.users_);
 }
 
 HighlightPhrase::HighlightPhrase(const QString &pattern, bool showInMentions,
@@ -164,6 +166,10 @@ bool HighlightPhrase::isValid() const
 
 bool HighlightPhrase::isMatch(const QString &subject) const
 {
+    if (!this->users_.isEmpty())
+    {
+        return this->enabled_ && this->lowerUsers_.contains(subject.toLower());
+    }
     return this->enabled_ && this->isValid() &&
            this->regex_.match(subject).hasMatch();
 }
@@ -236,6 +242,61 @@ bool HighlightPhrase::isEnabled() const
 void HighlightPhrase::setEnabled(bool enabled)
 {
     this->enabled_ = enabled;
+}
+
+const QStringList &HighlightPhrase::getUsers() const
+{
+    return this->users_;
+}
+
+void HighlightPhrase::setUsers(const QStringList &users)
+{
+    this->users_.clear();
+    this->lowerUsers_.clear();
+    for (const auto &user : users)
+    {
+        const auto lower = user.toLower();
+        if (!lower.isEmpty() && !this->lowerUsers_.contains(lower))
+        {
+            this->lowerUsers_.insert(lower);
+            this->users_.append(user);
+        }
+    }
+}
+
+QStringList HighlightPhrase::parseUsers(const QString &text)
+{
+    // a filter also has other words in it, the names are the quoted ones
+    static const QRegularExpression quoted(QStringLiteral("\"([^\"]*)\""));
+    static const QRegularExpression separator(QStringLiteral("[\\s,;]+"));
+
+    QStringList found;
+    auto it = quoted.globalMatch(text);
+    while (it.hasNext())
+    {
+        found.append(it.next().captured(1));
+    }
+    if (found.isEmpty())
+    {
+        found = text.split(separator);
+    }
+
+    QStringList users;
+    QSet<QString> seen;
+    for (auto name : found)
+    {
+        name = name.trimmed();
+        if (name.startsWith('@'))
+        {
+            name.remove(0, 1);
+        }
+        if (!name.isEmpty() && !seen.contains(name.toLower()))
+        {
+            seen.insert(name.toLower());
+            users.append(name);
+        }
+    }
+    return users;
 }
 
 HighlightPhrase HighlightPhrase::duplicate() const

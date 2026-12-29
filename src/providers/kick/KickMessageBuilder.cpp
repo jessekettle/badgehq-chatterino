@@ -468,6 +468,8 @@ void appendSeventvBadge(KickMessageBuilder &builder)
 HighlightAlert processHighlights(KickMessageBuilder &builder,
                                  const MessageParseArgs &args)
 {
+    getApp()->getHighlights()->remember(builder.message(), args, {},
+                                        builder->messageText);
     if (getSettings()->isBlacklistedUser(builder->loginName))
     {
 

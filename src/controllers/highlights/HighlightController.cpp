@@ -11,6 +11,7 @@
 #include "controllers/highlights/HighlightCheck.hpp"
 #include "controllers/highlights/HighlightPhrase.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
+#include "controllers/highlights/HighlightSource.hpp"
 #include "controllers/highlights/HighlightWordList.hpp"
 #include "controllers/ignores/HiddenUserController.hpp"
 #include "messages/Message.hpp"
@@ -28,6 +29,7 @@
 #include <QSet>
 #include <QTimer>
 #include <algorithm>
+#include <tuple>
 
 namespace {
 
@@ -656,6 +658,7 @@ HighlightController::HighlightController(Settings &settings,
 
     this->rebuildListener_.addSetting(settings.displaySevenTVPaints);
 
+    this->rebuildListener_.addSetting(settings.highlightMatchedFragments);
     this->rebuildListener_.addSetting(settings.blockDomainHighlights);
     this->rebuildListener_.addSetting(settings.yourDomain);
 
@@ -685,6 +688,12 @@ HighlightController::HighlightController(Settings &settings,
         [this, &settings] {
             qCDebug(chatterinoHighlights)
                 << "Rebuild checks because highlight messages changed";
+            this->rebuildChecks(settings);
+        });
+
+    this->signalHolder_.managedConnect(
+        getSettings()->blacklistedUsers.delayedItemsChanged,
+        [this, &settings] {
             this->rebuildChecks(settings);
         });
 
@@ -757,6 +766,64 @@ void HighlightController::rebuildChecks(Settings &settings)
     rebuildReplyThreadHighlight(settings, *checks);
 
     rebuildBadgeHighlights(settings, *checks);
+
+    this->version_++;
+    // the checks are still locked here
+    QTimer::singleShot(0, &this->lifetimeGuard_, [this] {
+        this->changed.invoke();
+    });
+}
+
+void HighlightController::remember(const Message &message,
+                                   const MessageParseArgs &args,
+                                   const std::vector<TwitchBadge> &twitchBadges,
+                                   const QString &text) const
+{
+    message.highlightSource = std::make_shared<HighlightSource>(HighlightSource{
+        .text = text,
+        .badges = twitchBadges,
+        .isSubscription = args.isSubscriptionMessage,
+        .isReceivedWhisper = args.isReceivedWhisper,
+        .ownColor = message.highlightColor,
+        .version = this->version_,
+    });
+}
+
+void HighlightController::refresh(const Message &message) const
+{
+    const auto &source = message.highlightSource;
+    if (!source || source->version == this->version_)
+    {
+        return;
+    }
+    source->version = this->version_;
+
+    bool highlighted = false;
+    auto result = HighlightResult::emptyResult();
+    if (!getSettings()->isBlacklistedUser(message.loginName))
+    {
+        MessageParseArgs args;
+        args.isSubscriptionMessage = source->isSubscription;
+        args.isReceivedWhisper = source->isReceivedWhisper;
+        std::tie(highlighted, result) = this->check(
+            args, source->badges, message.loginName, source->text,
+            message.flags, message.platform, message.userID,
+            message.channelName);
+    }
+
+    // removed messages stay out of the mentions
+    const bool canMention = message.flags.has(MessageFlag::ShowInMentions) ||
+                            !message.flags.has(MessageFlag::Disabled);
+    message.flags.set(MessageFlag::Highlighted,
+                      highlighted || source->alwaysHighlighted);
+    message.flags.set(MessageFlag::ShowInMentions,
+                      highlighted && result.showInMentions && canMention);
+    message.highlightColor = highlighted ? result.color : source->ownColor;
+    message.highlightMatches =
+        result.matches.empty()
+            ? nullptr
+            : std::make_shared<const std::vector<HighlightMatch>>(
+                  std::move(result.matches));
 }
 
 std::pair<bool, HighlightResult> HighlightController::check(

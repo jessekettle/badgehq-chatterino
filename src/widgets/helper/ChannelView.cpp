@@ -14,6 +14,8 @@
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/emotes/EmoteController.hpp"
 #include "controllers/filters/FilterSet.hpp"
+#include "controllers/highlights/HighlightController.hpp"
+#include "controllers/highlights/HighlightSource.hpp"
 #include "controllers/ignores/HiddenUserController.hpp"
 #include "controllers/recording/ChatRecordingController.hpp"
 #include "controllers/recording/ChatRecordingMessage.hpp"
@@ -117,6 +119,7 @@
 #include <limits>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 
@@ -1901,6 +1904,32 @@ void ChannelView::initializeSignals()
     {
         this->signalHolder_.managedConnect(hiddenUsers->changed, [this] {
             this->refilterMessages();
+        });
+    }
+
+    // after everything else that listens to the same change
+    const auto refilter = [this] {
+        QTimer::singleShot(0, this, [this] {
+            if (this->hasFilters_)
+            {
+                this->refilterKeepingMessages();
+            }
+        });
+    };
+    this->signalHolder_.managedConnect(
+        getSettings()->filterRecords.delayedItemsChanged, refilter);
+    getSettings()->excludeUserMessagesFromFilter.connect(
+        [refilter](auto, auto) {
+            refilter();
+        },
+        this->signalHolder_, false);
+    if (auto *highlights = getApp()->getHighlights())
+    {
+        this->signalHolder_.managedConnect(highlights->changed, [this] {
+            // the chats on screen go first
+            QTimer::singleShot(this->isVisible() ? 0 : 30, this, [this] {
+                this->refreshHighlights();
+            });
         });
     }
 
@@ -3799,9 +3828,15 @@ void ChannelView::setChannel(const ChannelPtr &underlyingChannel,
 
 void ChannelView::setFilters(const QList<QUuid> &ids)
 {
+    const bool changed = this->getFilterIds() != ids;
     this->channelFilters_ = std::make_shared<FilterSet>(ids);
+    this->hasFilters_ = !ids.isEmpty();
 
     this->updateID();
+    if (changed)
+    {
+        this->refilterKeepingMessages();
+    }
 }
 
 QList<QUuid> ChannelView::getFilterIds() const
@@ -3828,6 +3863,13 @@ bool ChannelView::shouldIncludeMessage(const MessagePtr &m) const
         {
             return false;
         }
+    }
+    // its highlight got turned off
+    if (m && m->highlightSource && this->underlyingChannel_ &&
+        this->underlyingChannel_->getType() == Channel::Type::TwitchMentions &&
+        !m->flags.has(MessageFlag::ShowInMentions))
+    {
+        return false;
     }
     if (this->messagePredicate_ && !this->messagePredicate_(m))
     {
@@ -3873,6 +3915,104 @@ void ChannelView::refilterMessages()
     }
     this->lastClearedMessage_.reset();
     this->refilterMessages(this->underlyingChannel_->getMessageSnapshot());
+}
+
+void ChannelView::refilterKeepingMessages()
+{
+    if (!this->underlyingChannel_ || !this->channel_)
+    {
+        return;
+    }
+    if (this->underlyingChannel_->getType() == Channel::Type::TwitchAutomod)
+    {
+        this->refilterMessages();
+        return;
+    }
+
+    auto source = this->underlyingChannel_->getMessageSnapshot();
+    if (const auto cleared = this->lastClearedMessage_.lock())
+    {
+        const auto it = std::ranges::find(source, cleared);
+        if (it != source.end())
+        {
+            source.erase(source.begin(), it + 1);
+        }
+    }
+
+    std::unordered_set<const Message *> inSource;
+    inSource.reserve(source.size());
+    for (const auto &message : source)
+    {
+        inSource.insert(message.get());
+    }
+    auto shown = this->channel_->getMessageSnapshot();
+    const auto firstShared =
+        std::ranges::find_if(shown, [&](const auto &message) {
+            return inSource.contains(message.get());
+        });
+    source.insert(source.begin(), shown.begin(), firstShared);
+
+    this->refilterMessages(std::move(source));
+}
+
+void ChannelView::refreshHighlights()
+{
+    if (!this->underlyingChannel_ || !this->channel_)
+    {
+        return;
+    }
+
+    const auto *highlights = getApp()->getHighlights();
+    const auto mentions = getApp()->getTwitch()->getMentionsChannel();
+    // only real chats add to the mentions, not usercards or searches
+    const bool addsMentions = this->split_ != nullptr &&
+                              this->parentWidget() == this->split_ &&
+                              this->underlyingChannel_ != mentions;
+    std::vector<MessagePtr> newMentions;
+    const auto refresh = [&](const std::vector<MessagePtr> &messages) {
+        for (const auto &message : messages)
+        {
+            const bool was = message->flags.has(MessageFlag::ShowInMentions);
+            highlights->refresh(*message);
+            if (addsMentions && !was &&
+                message->flags.has(MessageFlag::ShowInMentions))
+            {
+                newMentions.push_back(message);
+            }
+        }
+    };
+    refresh(this->underlyingChannel_->getMessageSnapshot());
+    refresh(this->channel_->getMessageSnapshot());
+    if (!newMentions.empty())
+    {
+        mentions->fillInMissingMessages(newMentions);
+    }
+
+    // filters can ask for highlighted messages
+    if (this->hasFilters_ || this->underlyingChannel_ == mentions)
+    {
+        this->refilterKeepingMessages();
+        return;
+    }
+
+    if (this->messageLayoutsMaterialized_)
+    {
+        const auto redraw = [](const std::vector<MessageLayoutPtr> &layouts) {
+            for (const auto &layout : layouts)
+            {
+                if (layout)
+                {
+                    layout->flags.set(MessageLayoutFlag::RequiresLayout);
+                    layout->flags.set(MessageLayoutFlag::RequiresBufferUpdate);
+                }
+            }
+        };
+        redraw(this->messages_.getSnapshot());
+        redraw(this->snapshot_);
+    }
+    this->refreshScrollbarHighlights();
+    this->queueLayout();
+    this->queueUpdate();
 }
 
 void ChannelView::replaceFilteredMessage(size_t index,

@@ -26,8 +26,11 @@ HighlightPhrase UserHighlightModel::getItemFromRow(
     *highlightColor =
         row[Column::Color]->data(Qt::DecorationRole).value<QColor>();
 
+    const bool isList = !original.getUsers().isEmpty();
     HighlightPhrase phrase{
-        row[Column::Pattern]->data(Qt::DisplayRole).toString().trimmed(),
+        isList
+            ? original.getPattern()
+            : row[Column::Pattern]->data(Qt::DisplayRole).toString().trimmed(),
         row[Column::ShowInMentions]->data(Qt::CheckStateRole).toBool(),
         row[Column::FlashTaskbar]->data(Qt::CheckStateRole).toBool(),
         row[Column::PlaySound]->data(Qt::CheckStateRole).toBool(),
@@ -41,6 +44,7 @@ HighlightPhrase UserHighlightModel::getItemFromRow(
         HighlightModel::channelScopeFromItem(row[Column::ChannelScope])};
     phrase.setEnabled(
         row[Column::Pattern]->data(Qt::CheckStateRole).toBool());
+    phrase.setUsers(original.getUsers());
     return phrase;
 }
 
@@ -126,7 +130,20 @@ void UserHighlightModel::customRowSetData(
 void UserHighlightModel::getRowFromItem(const HighlightPhrase &item,
                                         std::vector<QStandardItem *> &row)
 {
-    setStringItem(row[Column::Pattern], item.getPattern());
+    const auto count = item.getUsers().size();
+    if (count > 0)
+    {
+        setStringItem(row[Column::Pattern],
+                      QStringLiteral("%1 (%2 %3)")
+                          .arg(item.getPattern())
+                          .arg(count)
+                          .arg(count == 1 ? "user" : "users"),
+                      false);
+    }
+    else
+    {
+        setStringItem(row[Column::Pattern], item.getPattern());
+    }
     row[Column::Pattern]->setFlags(row[Column::Pattern]->flags() |
                                  Qt::ItemIsUserCheckable);
     row[Column::Pattern]->setCheckState(item.isEnabled() ? Qt::Checked

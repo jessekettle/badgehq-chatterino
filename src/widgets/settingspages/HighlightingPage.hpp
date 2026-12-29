@@ -39,6 +39,7 @@ private:
                                    EditableModelView *view);
     void openChannelScopeDialog(const QModelIndex &clicked,
                                 EditableModelView *view);
+    void addUserListButtons(EditableModelView *view);
     void addChannelScopeButton(EditableModelView *view);
     void refreshWordLists();
     void createWordList();

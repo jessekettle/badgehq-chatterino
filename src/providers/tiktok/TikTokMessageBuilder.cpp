@@ -4,6 +4,7 @@
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/emotes/EmoteController.hpp"
 #include "controllers/highlights/HighlightController.hpp"
+#include "controllers/highlights/HighlightSource.hpp"
 #include "controllers/highlights/HighlightResult.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
@@ -352,6 +353,13 @@ std::pair<MessagePtrMut, HighlightAlert> makeTikTokMessage(
     }
 
     HighlightAlert alert;
+    getApp()->getHighlights()->remember(builder.message(), {}, {},
+                                        builder->messageText);
+    if (gift)
+    {
+        builder->highlightSource->alwaysHighlighted = true;
+        builder->highlightSource->ownColor = TIKTOK_SUPPORT_HIGHLIGHT;
+    }
     if (!getSettings()->isBlacklistedUser(builder->loginName))
     {
         MessageParseArgs args;

@@ -73,3 +73,31 @@ TEST(HighlightToggle, duplicateHasItsOwnColors)
     EXPECT_EQ(*copy.getColor(), QColor(1, 2, 3));
     EXPECT_EQ(*copy.getMatchColor(), QColor(4, 5, 6));
 }
+
+TEST(HighlightUserList, findsNamesInAnyList)
+{
+    const QStringList names{"nightbot", "Iolspers", "8buh"};
+    EXPECT_EQ(
+        HighlightPhrase::parseUsers(
+            R"(!({"nightbot", "Iolspers", "8buh", "NightBot"} contains author.name))"),
+        names);
+    EXPECT_EQ(HighlightPhrase::parseUsers("@nightbot, Iolspers\n\n 8buh ;"),
+              names);
+    EXPECT_TRUE(HighlightPhrase::parseUsers(" \n ").isEmpty());
+}
+
+TEST(HighlightUserList, matchesWholeNames)
+{
+    HighlightPhrase list("Bots", false, false, false, false, false, "",
+                         QColor(1, 2, 3));
+    list.setUsers({"nightbot", "Iolspers"});
+    for (const auto &phrase : {list, saveAndLoad(list), list.duplicate()})
+    {
+        EXPECT_TRUE(phrase.isMatch("NightBot"));
+        EXPECT_TRUE(phrase.isMatch("iolspers"));
+        EXPECT_FALSE(phrase.isMatch("nightbot2"));
+        EXPECT_FALSE(phrase.isMatch("bots"));
+    }
+    list.setEnabled(false);
+    EXPECT_FALSE(list.isMatch("nightbot"));
+}

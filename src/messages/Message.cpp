@@ -2,6 +2,7 @@
 
 #include "Application.hpp"
 #include "common/Literals.hpp"
+#include "controllers/highlights/HighlightSource.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
 #include "providers/colors/ColorProvider.hpp"
@@ -209,6 +210,11 @@ std::shared_ptr<Message> Message::clone() const
     cloned->externalBadges = this->externalBadges;
     cloned->highlightColor = this->highlightColor;
     cloned->highlightMatches = this->highlightMatches;
+    if (this->highlightSource)
+    {
+        cloned->highlightSource =
+            std::make_shared<HighlightSource>(*this->highlightSource);
+    }
     cloned->autoModReview = this->autoModReview;
     cloned->replyThread = this->replyThread;
     cloned->replyParent = this->replyParent;

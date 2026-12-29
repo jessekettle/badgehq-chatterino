@@ -2166,6 +2166,73 @@ private:
     QPlainTextEdit *explanation_{};
 };
 
+class UserListDialog final : public QDialog
+{
+public:
+    UserListDialog(QWidget *parent, const QString &name,
+                   const QStringList &users)
+        : QDialog(parent)
+    {
+        this->setWindowTitle(users.isEmpty() ? "Add list" : "Edit list");
+        this->setMinimumSize(520, 420);
+
+        auto *layout = new QVBoxLayout(this);
+        layout->setSpacing(10);
+        layout->addWidget(new QLabel("Name", this));
+        this->name_ = new QLineEdit(name, this);
+        this->name_->setPlaceholderText("Bots");
+        layout->addWidget(this->name_);
+        layout->addSpacing(6);
+        layout->addWidget(new QLabel("Users", this));
+        this->users_ = new QPlainTextEdit(users.join('\n'), this);
+        this->users_->setPlaceholderText(
+            "Paste usernames, or a whole filter with names in it");
+        layout->addWidget(this->users_, 1);
+        this->count_ = new QLabel(this);
+        layout->addWidget(this->count_);
+
+        auto *buttons = new QDialogButtonBox(
+            QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
+        this->save_ = buttons->button(QDialogButtonBox::Save);
+        layout->addWidget(buttons);
+        QObject::connect(buttons, &QDialogButtonBox::accepted, this,
+                         &QDialog::accept);
+        QObject::connect(buttons, &QDialogButtonBox::rejected, this,
+                         &QDialog::reject);
+        QObject::connect(this->users_, &QPlainTextEdit::textChanged, this,
+                         [this] {
+                             this->updateCount();
+                         });
+        this->updateCount();
+    }
+
+    QString name() const
+    {
+        const auto name = this->name_->text().trimmed();
+        return name.isEmpty() ? QStringLiteral("List") : name;
+    }
+
+    QStringList users() const
+    {
+        return HighlightPhrase::parseUsers(this->users_->toPlainText());
+    }
+
+private:
+    void updateCount()
+    {
+        const auto count = this->users().size();
+        this->count_->setText(
+            QString("%1 %2 found").arg(count).arg(count == 1 ? "user"
+                                                             : "users"));
+        this->save_->setEnabled(count > 0);
+    }
+
+    QLineEdit *name_{};
+    QPlainTextEdit *users_{};
+    QLabel *count_{};
+    QPushButton *save_{};
+};
+
 /// `duplicate` gets the highlight and returns what to add below it
 template <typename T, typename Duplicate>
 void addDuplicateButton(EditableModelView *view, SignalVector<T> &items,
@@ -2444,8 +2511,8 @@ HighlightingPage::HighlightingPage()
                                        return std::optional(user.duplicate());
                                    });
 
+                this->addUserListButtons(view);
                 this->addChannelScopeButton(view);
-                view->addRegexHelpLink();
                 view->getTableView()->horizontalHeader()->hideSection(
                     HighlightModel::Column::UseRegex);
                 view->getTableView()->horizontalHeader()->hideSection(
@@ -2846,6 +2913,85 @@ void HighlightingPage::openChannelScopeDialog(const QModelIndex &clicked,
         target,
         highlightChannelScopeDescription(updated.mode(), updated.targets()),
         Qt::ToolTipRole);
+}
+
+void HighlightingPage::addUserListButtons(EditableModelView *view)
+{
+    auto *table = view->getTableView();
+    auto *model =
+        static_cast<SignalVectorModel<HighlightPhrase> *>(view->getModel());
+    auto &items = getSettings()->highlightedUsers;
+
+    auto *add = new QPushButton("Add list", view);
+    add->setToolTip("Highlight a lot of users with one highlight.");
+    view->addButtonAfterAdd(add);
+    auto *edit = new QPushButton("Edit list", view);
+    edit->setEnabled(false);
+    view->addCustomButton(edit);
+
+    // nothing if the row isn't a list
+    const auto listAt = [model, &items](int row) -> std::optional<int> {
+        const auto index = model->getItemIndex(row);
+        if (!index || *index >= static_cast<int>(items.raw().size()) ||
+            items.raw()[*index].getUsers().isEmpty())
+        {
+            return std::nullopt;
+        }
+        return index;
+    };
+
+    QObject::connect(add, &QPushButton::clicked, this, [this, &items] {
+        UserListDialog dialog(this, {}, {});
+        if (dialog.exec() != QDialog::Accepted)
+        {
+            return;
+        }
+        HighlightPhrase list(
+            dialog.name(), false, false, false, false, false, "",
+            *ColorProvider::instance().color(ColorType::SelfHighlight));
+        list.setUsers(dialog.users());
+        items.append(list);
+    });
+
+    const auto editRow = [this, table, model, listAt, &items](int row) {
+        const auto index = listAt(row);
+        if (!index)
+        {
+            return;
+        }
+        const auto old = items.raw()[*index];
+        UserListDialog dialog(this, old.getPattern(), old.getUsers());
+        if (dialog.exec() != QDialog::Accepted || listAt(row) != index)
+        {
+            return;
+        }
+        HighlightPhrase list(
+            dialog.name(), old.showInMentions(), old.hasAlert(),
+            old.hasSound(), old.isRegex(), old.isCaseSensitive(),
+            old.getSoundUrl().toString(), *old.getColor(),
+            *old.getMatchColor(), old.getMatchStyle(), old.getMatchPaintID(),
+            old.getChannelScope());
+        list.setEnabled(old.isEnabled());
+        list.setUsers(dialog.users());
+        items.removeAt(*index);
+        items.insert(list, *index);
+        table->setCurrentIndex(model->index(row, 0));
+    };
+    QObject::connect(edit, &QPushButton::clicked, this, [table, editRow] {
+        editRow(table->currentIndex().row());
+    });
+    QObject::connect(table, &QTableView::doubleClicked, this,
+                     [editRow](const QModelIndex &index) {
+                         if (index.column() == HighlightModel::Column::Pattern)
+                         {
+                             editRow(index.row());
+                         }
+                     });
+    QObject::connect(table->selectionModel(),
+                     &QItemSelectionModel::currentChanged, edit,
+                     [edit, listAt](const QModelIndex &current) {
+                         edit->setEnabled(listAt(current.row()).has_value());
+                     });
 }
 
 void HighlightingPage::addChannelScopeButton(EditableModelView *view)

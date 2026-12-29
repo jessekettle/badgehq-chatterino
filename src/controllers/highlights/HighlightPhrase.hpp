@@ -12,7 +12,9 @@
 #include <pajlada/serialize.hpp>
 #include <QColor>
 #include <QRegularExpression>
+#include <QSet>
 #include <QString>
+#include <QStringList>
 #include <QUrl>
 
 #include <memory>
@@ -68,6 +70,13 @@ public:
     bool isEnabled() const;
     void setEnabled(bool enabled);
 
+    /// If there are any, the phrase matches these users and the pattern is only
+    /// the name of the list
+    const QStringList &getUsers() const;
+    void setUsers(const QStringList &users);
+    /// Finds the names in a pasted list or filter
+    static QStringList parseUsers(const QString &text);
+
     /// A copy with its own colors, the normal copy shares them
     HighlightPhrase duplicate() const;
 
@@ -101,6 +110,8 @@ private:
     QString matchPaintID_;
     HighlightChannelScope channelScope_;
     bool enabled_ = true;
+    QStringList users_;
+    QSet<QString> lowerUsers_;
     QRegularExpression regex_;
 };
 
@@ -124,6 +135,14 @@ struct Serialize<chatterino::HighlightPhrase> {
         rapidjson::Value ret(rapidjson::kObjectType);
 
         chatterino::rj::set(ret, "enabled", value.isEnabled(), a);
+        if (!value.getUsers().isEmpty())
+        {
+            chatterino::rj::set(
+                ret, "users",
+                std::vector<QString>(value.getUsers().begin(),
+                                     value.getUsers().end()),
+                a);
+        }
         chatterino::rj::set(ret, "pattern", value.getPattern(), a);
         chatterino::rj::set(ret, "showInMentions", value.showInMentions(), a);
         chatterino::rj::set(ret, "alert", value.hasAlert(), a);
@@ -171,6 +190,7 @@ struct Deserialize<chatterino::HighlightPhrase> {
         }
 
         bool _enabled = true;
+        std::vector<QString> _users;
         QString _pattern;
         bool _showInMentions = true;
         bool _hasAlert = true;
@@ -186,6 +206,7 @@ struct Deserialize<chatterino::HighlightPhrase> {
         std::vector<QString> encodedChannelTargets;
 
         chatterino::rj::getSafe(value, "enabled", _enabled);
+        chatterino::rj::getSafe(value, "users", _users);
         chatterino::rj::getSafe(value, "pattern", _pattern);
         chatterino::rj::getSafe(value, "showInMentions", _showInMentions);
         chatterino::rj::getSafe(value, "alert", _hasAlert);
@@ -287,6 +308,7 @@ struct Deserialize<chatterino::HighlightPhrase> {
             chatterino::HighlightChannelScope{
                 scopeMode, std::move(channelTargets)});
         phrase.setEnabled(_enabled);
+        phrase.setUsers(QStringList(_users.begin(), _users.end()));
         return phrase;
     }
 };

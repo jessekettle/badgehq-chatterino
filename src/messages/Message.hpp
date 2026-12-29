@@ -23,6 +23,7 @@ class MessageElement;
 class MessageThread;
 class TwitchBadge;
 class ScrollbarHighlight;
+struct HighlightSource;
 namespace automod {
 struct ReviewItem;
 }
@@ -70,8 +71,12 @@ struct Message {
 
     QStringList externalBadges;
 
-    std::shared_ptr<QColor> highlightColor;
-    std::shared_ptr<const std::vector<HighlightMatch>> highlightMatches;
+    // like the flags, these change when the highlights do
+    mutable std::shared_ptr<QColor> highlightColor;
+    mutable std::shared_ptr<const std::vector<HighlightMatch>>
+        highlightMatches;
+    /// Empty if the message was never checked for highlights
+    mutable std::shared_ptr<HighlightSource> highlightSource;
     std::shared_ptr<const automod::ReviewItem> autoModReview;
 
     std::shared_ptr<MessageThread> replyThread;
