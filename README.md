@@ -3,7 +3,7 @@
 BadgeHQ Chatterino
 ==================
 
-BadgeHQ Chatterino is a personal Windows fork of [Moltorino](https://github.com/EEVA-inc/Moltorino7), with its own look, data folder and badges.
+BadgeHQ Chatterino is a personal fork of [Moltorino](https://github.com/EEVA-inc/Moltorino7), with its own look, data folder and badges.
 
 Moltorino is a fork of [Chatterino7](https://github.com/SevenTV/chatterino7), which is based on [Chatterino 2](https://github.com/Chatterino/chatterino2). It supports Twitch, YouTube, Kick and TikTok chat.
 

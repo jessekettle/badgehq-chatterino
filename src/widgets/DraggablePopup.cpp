@@ -31,6 +31,13 @@ namespace chatterino {
 
 namespace {
 
+/// Windows asks which edge is under the mouse, elsewhere there are grips on top
+#ifdef USEWINSDK
+constexpr bool USE_EDGE_GRIPS = false;
+#else
+constexpr bool USE_EDGE_GRIPS = true;
+#endif
+
 bool isInteractiveDragTarget(QWidget *widget, const QWidget *popup)
 {
     for (auto *current = widget; current != nullptr && current != popup;
@@ -149,6 +156,11 @@ void DraggablePopup::enableResize(QSizeSetting &setting, QSize defaultSize,
     this->sizeGrip_ = new InvisibleSizeGrip(this);
     this->sizeGrip_->setObjectName("PopupSizeGrip");
     this->sizeGrip_->installEventFilter(this);
+    // other popups have a frame that does this
+    if (USE_EDGE_GRIPS && this->closeAutomatically_)
+    {
+        this->addEdgeGrips();
+    }
     if (resizeMode == ResizeMode::Setting)
     {
         getSettings()->allowPopupResize.connect(
@@ -179,7 +191,8 @@ bool DraggablePopup::resizeEnabled() const
 
 bool DraggablePopup::resizesFromEdges() const
 {
-    return this->sizeSetting_ != nullptr && this->resizeEnabled() &&
+    return !USE_EDGE_GRIPS && this->sizeSetting_ != nullptr &&
+           this->resizeEnabled() &&
            !this->isMaximized() && !this->isFullScreen();
 }
 
@@ -255,6 +268,78 @@ bool DraggablePopup::nativeEvent(const QByteArray &eventType, void *message,
     }
 #endif
     return BaseWindow::nativeEvent(eventType, message, result);
+}
+
+void DraggablePopup::addEdgeGrips()
+{
+    // corners last so they're above the edges, the bottom right one is the
+    // size grip
+    for (const Qt::Edges edges :
+         {Qt::Edges(Qt::LeftEdge), Qt::Edges(Qt::RightEdge),
+          Qt::Edges(Qt::TopEdge), Qt::Edges(Qt::BottomEdge),
+          Qt::LeftEdge | Qt::TopEdge, Qt::RightEdge | Qt::TopEdge,
+          Qt::LeftEdge | Qt::BottomEdge})
+    {
+        auto *grip = new QWidget(this);
+        grip->setObjectName("PopupEdgeGrip");
+        const bool leftRight = edges.testAnyFlags(Qt::LeftEdge | Qt::RightEdge);
+        const bool topBottom = edges.testAnyFlags(Qt::TopEdge | Qt::BottomEdge);
+        if (leftRight && topBottom)
+        {
+            grip->setCursor(edges == (Qt::LeftEdge | Qt::TopEdge)
+                                ? Qt::SizeFDiagCursor
+                                : Qt::SizeBDiagCursor);
+        }
+        else
+        {
+            grip->setCursor(leftRight ? Qt::SizeHorCursor : Qt::SizeVerCursor);
+        }
+        grip->installEventFilter(this);
+        this->edgeGrips_.push_back({.widget = grip, .edges = edges});
+    }
+}
+
+bool DraggablePopup::edgeGripEvent(QWidget *grip, QEvent *event)
+{
+    const auto found =
+        std::ranges::find(this->edgeGrips_, grip, &EdgeGrip::widget);
+    if (found == this->edgeGrips_.end())
+    {
+        return false;
+    }
+    switch (event->type())
+    {
+        case QEvent::MouseButtonDblClick:
+        case QEvent::MouseButtonPress: {
+            const auto *mouse = static_cast<QMouseEvent *>(event);
+            if (mouse->button() == Qt::LeftButton)
+            {
+                this->dragEdges_ = found->edges;
+                this->dragStartGeometry_ = this->geometry();
+                this->dragStartPos_ = mouse->globalPosition().toPoint();
+                this->resizing_ = true;
+            }
+            return true;
+        }
+        case QEvent::MouseMove: {
+            if (this->dragEdges_)
+            {
+                const auto *mouse = static_cast<QMouseEvent *>(event);
+                this->dragEdge(mouse->globalPosition().toPoint() -
+                               this->dragStartPos_);
+            }
+            return true;
+        }
+        case QEvent::MouseButtonRelease: {
+            if (static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton)
+            {
+                this->stopEdgeDrag();
+            }
+            return true;
+        }
+        default:
+            return false;
+    }
 }
 
 void DraggablePopup::dragEdge(QPoint moved)
@@ -376,6 +461,28 @@ void DraggablePopup::resizePopup(QSize suggestedSize, QSize minimumSize)
 
 void DraggablePopup::positionSizeGrip()
 {
+    const int side = std::max(5, qRound(6 * this->scale()));
+    const int corner = std::max(12, qRound(14 * this->scale()));
+    for (const auto &[grip, edges] : this->edgeGrips_)
+    {
+        const bool left = edges.testFlag(Qt::LeftEdge);
+        const bool right = edges.testFlag(Qt::RightEdge);
+        const bool top = edges.testFlag(Qt::TopEdge);
+        const bool bottom = edges.testFlag(Qt::BottomEdge);
+        const bool isCorner = (left || right) && (top || bottom);
+        QSize size(corner, corner);
+        if (!isCorner)
+        {
+            size = left || right ? QSize(side, this->height())
+                                 : QSize(this->width(), side);
+        }
+        grip->setGeometry(right ? this->width() - size.width() : 0,
+                          bottom ? this->height() - size.height() : 0,
+                          size.width(), size.height());
+        grip->raise();
+        grip->setVisible(this->resizeEnabled() && !this->isMaximized() &&
+                         !this->isFullScreen());
+    }
     if (this->sizeGrip_)
     {
         const int edge = std::max(12, qRound(16 * this->scale()));
@@ -430,6 +537,11 @@ void DraggablePopup::scaleChangedEvent(float scale)
 
 bool DraggablePopup::eventFilter(QObject *watched, QEvent *event)
 {
+    if (!this->edgeGrips_.empty() && watched->isWidgetType() &&
+        this->edgeGripEvent(static_cast<QWidget *>(watched), event))
+    {
+        return true;
+    }
     if (watched == this->sizeGrip_)
     {
         if (event->type() == QEvent::MouseButtonPress &&

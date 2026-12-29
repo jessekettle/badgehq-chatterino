@@ -38,7 +38,7 @@ if [ "$(uname -s)" = FreeBSD ]; then
     make_command=gmake
 fi
 if [ "$(uname -s)" = Darwin ]; then
-    architectures=(arm64 x86_64)
+    read -ra architectures <<< "${MOLTORINO_VIDEO_ARCHS:-arm64 x86_64}"
     export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-11.0}"
 fi
 for architecture in "${architectures[@]}"; do
@@ -125,8 +125,9 @@ EOF
     )
 done
 for library in vpx webm yuv; do
+    libraries=("${architectures[@]/#/$workspace/install-}")
     if [ "$(uname -s)" = Darwin ]; then
-        lipo "$workspace/install-arm64/lib/lib$library.a" "$workspace/install-x86_64/lib/lib$library.a" \
+        lipo "${libraries[@]/%//lib/lib$library.a}" \
             -create -output "$prefix/lib/lib$library.a"
     else
         cp "$output/lib/lib$library.a" "$prefix/lib/"
@@ -134,8 +135,9 @@ for library in vpx webm yuv; do
 done
 cp -R "$output/include/." "$prefix/include/"
 for program in ffmpeg ffprobe; do
+    programs=("${architectures[@]/#/$workspace/ffmpeg-}")
     if [ "$(uname -s)" = Darwin ]; then
-        lipo "$workspace/ffmpeg-arm64/$program" "$workspace/ffmpeg-x86_64/$program" \
+        lipo "${programs[@]/%//$program}" \
             -create -output "$prefix/support/media/$program"
     else
         cp "$workspace/ffmpeg-$architecture/$program" "$prefix/support/media/"

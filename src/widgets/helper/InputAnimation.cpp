@@ -5,6 +5,7 @@
 #include "widgets/helper/InputAnimation.hpp"
 
 #include <QChar>
+#include <QList>
 #include <QTextBoundaryFinder>
 
 #include <algorithm>

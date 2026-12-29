@@ -1,5 +1,13 @@
 # Building on macOS
 
+The quick way, which also puts the app in Applications:
+
+```shell
+scripts/build-mac.sh --install
+```
+
+It needs the Xcode command line tools (`xcode-select --install`) and [Homebrew](https://brew.sh), and gets everything else itself. Settings are kept in `~/Library/Application Support/BadgeHQChatterino`. The rest of this page is the way to do it by hand.
+
 Moltorino is built in CI as a universal macOS 13+ app.
 Local dev machines for testing are available on Apple Silicon on macOS 13.
 

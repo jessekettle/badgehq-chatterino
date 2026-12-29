@@ -93,7 +93,8 @@ public:
         const bool same =
             tiles.size() == this->tiles_.size() &&
             std::ranges::all_of(tiles, [this](const Tile &tile) {
-                return std::ranges::contains(this->tiles_, tile.id, &Tile::id);
+                return std::ranges::find(this->tiles_, tile.id, &Tile::id) !=
+                       this->tiles_.end();
             });
         for (size_t i = 0; i < tiles.size(); i++)
         {

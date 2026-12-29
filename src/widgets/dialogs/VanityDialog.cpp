@@ -5290,7 +5290,7 @@ void VanityDialog::refreshPreview()
          BadgeHQLookView::wornBadges(this->orderProfile_, true))
     {
         if (badge.source != u"twitch" &&
-            !std::ranges::contains(providers, badge.source))
+            std::ranges::find(providers, badge.source) == providers.end())
         {
             addUrl(QStringLiteral("x:") + badge.source, badge.title,
                    badge.image->url().string);

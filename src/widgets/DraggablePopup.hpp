@@ -12,6 +12,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <vector>
 
 namespace chatterino {
 
@@ -59,10 +60,18 @@ private:
     bool resizeEnabled() const;
     void savePopupSize();
     void positionSizeGrip();
+    void addEdgeGrips();
+    bool edgeGripEvent(QWidget *grip, QEvent *event);
     void dragEdge(QPoint moved);
     void stopEdgeDrag();
     QSizeSetting *sizeSetting_ = nullptr;
     QWidget *sizeGrip_ = nullptr;
+    struct EdgeGrip {
+        QWidget *widget;
+        Qt::Edges edges;
+    };
+    /// Only used where the system doesn't say which edge the mouse is on
+    std::vector<EdgeGrip> edgeGrips_;
     QSize customSize_;
     bool resizing_ = false;
     /// The edge or corner being dragged
