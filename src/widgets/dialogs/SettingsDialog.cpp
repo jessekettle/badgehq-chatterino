@@ -58,7 +58,7 @@ SettingsDialog::SettingsDialog(QWidget *parent)
     this->setWindowFlags(this->windowFlags() &
                          ~Qt::WindowContextHelpButtonHint);
 
-    this->resize(915, 600);
+    this->resize(960, 640);
     this->themeChangedEvent();
 
     this->initUi();

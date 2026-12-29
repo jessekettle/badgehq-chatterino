@@ -616,8 +616,9 @@ void addBadges(UserBadgesGrid::Section &section, const QJsonValue &value,
         const auto description =
             object.value("description").toString().left(512);
         section.badges.push_back({
-            .image = Image::fromUrl(Url{url}),
-            .frame = frame.isEmpty() ? nullptr : Image::fromUrl(Url{frame}),
+            .image = BadgeHQBadges::cardImage(url),
+            .frame =
+                frame.isEmpty() ? nullptr : BadgeHQBadges::cardImage(frame),
             .tooltip =
                 badgeTooltip(name, provider.isEmpty() ? description : provider),
             .background = background,

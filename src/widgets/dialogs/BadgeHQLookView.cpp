@@ -382,8 +382,9 @@ std::vector<BadgeHQLookView::Badge> BadgeHQLookView::wornBadges(
             return;
         }
         badges.push_back({
-            .image = Image::fromUrl(Url{url}),
-            .frame = frame.isEmpty() ? nullptr : Image::fromUrl(Url{frame}),
+            .image = BadgeHQBadges::cardImage(url),
+            .frame =
+                frame.isEmpty() ? nullptr : BadgeHQBadges::cardImage(frame),
             .title = title.left(256),
             .source = source,
             .background = badgehq::parseCssColor(badge["color"_L1].toString()),

@@ -9,7 +9,7 @@ QCheckBox::indicator {
 }
 
 chatterino--ComboBox {
-    width: 120px;
+    width: 132px;
 }
 
 #SettingsDialog {

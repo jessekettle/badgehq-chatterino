@@ -14,6 +14,7 @@
 - Minor: BadgeHQ Chatterino runs on Mac too.
 - Minor: The settings use the same fonts as the BadgeHQ site.
 - Minor: Profile pictures on usercards are round, so frames fit around them.
+- Bugfix: Very big animated badges show on usercards.
 - Minor: Added a switch that turns every badge on or off.
 - Minor: Added a Paints tab to usercards with every 7TV and JilTV paint the person has.
 - Minor: The Badges tab on usercards now lists Twitch, BadgeHQ and 3rd party badges together.

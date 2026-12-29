@@ -115,6 +115,12 @@ ImageSet makeImages(const badgehq::Badge &badge)
 
 }  // namespace
 
+ImagePtr BadgeHQBadges::cardImage(const QString &url)
+{
+    // sharp up to a 200% usercard
+    return Image::fromUrlWithMaxFrameDimension(Url{url}, 96);
+}
+
 BadgeHQBadges::BadgeHQBadges()
     : snapshot_(std::make_shared<const badgehq::Snapshot>())
 {

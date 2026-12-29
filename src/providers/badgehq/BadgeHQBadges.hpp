@@ -26,6 +26,8 @@
 namespace chatterino {
 
 struct Emote;
+class Image;
+using ImagePtr = std::shared_ptr<Image>;
 
 /// Badges from BadgeHQ: its own ones, and with `badgehqChatBadges` on, every
 /// source it supports.
@@ -55,6 +57,10 @@ public:
     /// An own order (empty for the normal one) and hidden sources just saved
     void setOrder(const QString &userID, const QStringList &order,
                   const QStringList &hidden);
+
+    /// A badge for usercards. Some are huge GIFs that only fit in the memory
+    /// limit once they're shrunk.
+    static ImagePtr cardImage(const QString &url);
 
     static bool isSourceOn(const QString &provider);
     static void setSourceOn(const QString &provider, bool on);

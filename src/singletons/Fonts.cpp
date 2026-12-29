@@ -232,6 +232,7 @@ bool registerBundledFonts()
         // the site's fonts, for the settings
         for (const auto &path : {
                  QStringLiteral(":/fonts/Inter/Inter-Regular.ttf"),
+                 QStringLiteral(":/fonts/Inter/Inter-SemiBold.ttf"),
                  QStringLiteral(":/fonts/Inter/Inter-Bold.ttf"),
                  QStringLiteral(":/fonts/Sora/Sora-Bold.ttf"),
              })
