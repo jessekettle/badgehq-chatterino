@@ -1297,8 +1297,7 @@ void BadgeElement::addToContainer(MessageLayoutContainer &container,
         const auto *settings = getSettings();
         const auto enabled =
             this->matchesFlags(ctx.flags) &&
-            (ctx.allBadges ||
-             (isHomiesSupporter &&
+            ((isHomiesSupporter &&
               settings->showBadgesHomiesSupporter.getValue()) ||
              (isHomiesCustom &&
               settings->showBadgesHomiesCustom.getValue()));
@@ -1337,6 +1336,16 @@ EmotePtr BadgeElement::getEmote() const
     return this->emote_;
 }
 
+void BadgeElement::setFrame(const QString &url)
+{
+    this->frame_ = url.isEmpty() ? nullptr : Image::fromUrl(Url{url});
+}
+
+QString BadgeElement::frame() const
+{
+    return this->frame_ ? this->frame_->url().string : QString{};
+}
+
 void BadgeElement::setTwitchBadge(QString setID, QString version)
 {
     this->twitchBadgeSetID_ = std::move(setID);
@@ -1364,6 +1373,12 @@ std::optional<QString> BadgeElement::twitchBadgeVersion() const
 MessageLayoutElement *BadgeElement::makeImageLayoutElement(
     const ImagePtr &image, QSizeF size)
 {
+    if (this->frame_)
+    {
+        return new LayeredImageLayoutElement(*this, {image, this->frame_},
+                                             {size, size}, size);
+    }
+
     auto *element = new ImageLayoutElement(*this, image, size);
 
     return element;
@@ -1373,6 +1388,7 @@ std::unique_ptr<MessageElement> BadgeElement::clone() const
 {
     auto el = std::make_unique<BadgeElement>(this->emote_, this->getFlags());
     el->cloneFrom(*this);
+    el->frame_ = this->frame_;
     if (!this->twitchBadgeSetID_.isEmpty())
     {
         el->setTwitchBadge(this->twitchBadgeSetID_, this->twitchBadgeVersion_);

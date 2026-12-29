@@ -375,6 +375,7 @@ std::vector<BadgeHQLookView::Badge> BadgeHQLookView::wornBadges(
             image = u"/badges/founder.webp"_s;
         }
         const auto url = imageUrl(image);
+        const auto frame = imageUrl(badge["frame"_L1].toString());
         if (url.isEmpty() || off.contains(source) ||
             badges.size() >= MAX_BADGES)
         {
@@ -382,6 +383,7 @@ std::vector<BadgeHQLookView::Badge> BadgeHQLookView::wornBadges(
         }
         badges.push_back({
             .image = Image::fromUrl(Url{url}),
+            .frame = frame.isEmpty() ? nullptr : Image::fromUrl(Url{frame}),
             .title = title.left(256),
             .source = source,
             .background = badgehq::parseCssColor(badge["color"_L1].toString()),
@@ -562,7 +564,8 @@ bool BadgeHQLookView::hasAnimatedImages() const
 {
     return (this->paint_ && this->paint_->animated()) ||
            std::ranges::any_of(this->badges_, [](const Badge &badge) {
-               return badge.image->animated();
+               return badge.image->animated() ||
+                      (badge.frame && badge.frame->animated());
            });
 }
 
@@ -729,6 +732,11 @@ void BadgeHQLookView::paintLook(QPainter &painter)
         if (const auto pixmap = badge.image->pixmapOrLoad())
         {
             drawPicture(painter, *pixmap, badge.rect, radius);
+            if (const auto frame =
+                    badge.frame ? badge.frame->pixmapOrLoad() : std::nullopt)
+            {
+                drawPicture(painter, *frame, badge.rect, 0);
+            }
         }
     }
 

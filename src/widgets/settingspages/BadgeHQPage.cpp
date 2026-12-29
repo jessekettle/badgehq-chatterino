@@ -147,8 +147,9 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
     SettingWidget::checkbox("Show badges you turned off in chat",
                             s.badgehqUsercardAllBadges)
         ->addKeywords({"usercard", "all badges", "sources"})
-        ->setTooltip("Usercards show someone's badges the way they set them "
-                     "up, whatever is switched off under Sources")
+        ->setTooltip("The top of a usercard shows someone's badges the way "
+                     "they set them up, whatever is switched off under "
+                     "Sources. Their messages still follow your chat.")
         ->addTo(layout);
     SettingWidget::checkbox("Show BadgeHQ looks", s.badgehqUsercards)
         ->addKeywords({"usercard", "backdrop", "border", "profile"})

@@ -127,6 +127,8 @@ class UserBadgesGrid final : public BaseWidget
 public:
     struct Badge {
         ImagePtr image;
+        /// Drawn over the badge, null for none
+        ImagePtr frame;
         QString tooltip;
         QColor background;
         bool worn = false;
@@ -196,7 +198,8 @@ public:
     {
         return std::ranges::any_of(this->sections_, [](const auto &section) {
             return std::ranges::any_of(section.badges, [](const Badge &badge) {
-                return badge.image->animated();
+                return badge.image->animated() ||
+                       (badge.frame && badge.frame->animated());
             });
         });
     }
@@ -404,6 +407,11 @@ private:
                                                  Qt::KeepAspectRatio));
             target.moveCenter(QRectF(place).center());
             painter.drawPixmap(target, *pixmap, pixmap->rect());
+            if (const auto frame =
+                    badge.frame ? badge.frame->pixmapOrLoad() : std::nullopt)
+            {
+                painter.drawPixmap(target, *frame, frame->rect());
+            }
             painter.setOpacity(1);
         }
         return moving;
@@ -604,10 +612,12 @@ void addBadges(UserBadgesGrid::Section &section, const QJsonValue &value,
             background = QColor(color);
         }
 
+        const auto frame = imageUrl(object.value("frame").toString());
         const auto description =
             object.value("description").toString().left(512);
         section.badges.push_back({
             .image = Image::fromUrl(Url{url}),
+            .frame = frame.isEmpty() ? nullptr : Image::fromUrl(Url{frame}),
             .tooltip =
                 badgeTooltip(name, provider.isEmpty() ? description : provider),
             .background = background,

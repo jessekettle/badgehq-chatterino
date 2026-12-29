@@ -309,6 +309,8 @@ public:
         std::shared_ptr<const TikTokBadgeArtwork> tiktok;
         // FFZ badges are transparent glyphs drawn on a colour, as in chat.
         QColor background{};
+        /// Drawn over the badge, null for none
+        ImagePtr frame;
     };
 
     explicit UsercardBadgeStrip(QWidget *parent)
@@ -330,7 +332,8 @@ public:
     bool hasAnimatedBadges() const
     {
         return std::ranges::any_of(this->badges_, [this](const Badge &badge) {
-            return (badge.tiktok &&
+            return (badge.frame && badge.frame->animated()) ||
+                   (badge.tiktok &&
                     (badge.tiktok->background->animated() ||
                      badge.tiktok->darkBackground->animated())) ||
                    badge.emote->images
@@ -521,6 +524,13 @@ protected:
                     badge.flags.has(MessageElementFlag::BadgeMoltorino));
                 painter.drawPixmap(QRectF(x, y, width, height), *pixmap,
                                    pixmap->rect());
+                if (const auto frame = badge.frame ? badge.frame->pixmapOrLoad()
+                                                   : std::nullopt)
+                {
+                    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                    painter.drawPixmap(QRectF(x, y, width, height), *frame,
+                                       frame->rect());
+                }
             }
             x += width + spacing;
         }
@@ -7359,7 +7369,8 @@ void UserInfoPopup::refreshIdentityBadges()
                                      const EmotePtr &emote,
                                      MessageElementFlag flag,
                                      QString tooltip = {},
-                                     QColor background = {}) {
+                                     QColor background = {},
+                                     const QString &frame = {}) {
             const MessageElementFlags flags{flag};
             if (!emote || !wordFlags.hasAny(flags))
             {
@@ -7370,7 +7381,12 @@ void UserInfoPopup::refreshIdentityBadges()
                 tooltip = emote->tooltip.string;
             }
             badges.push_back(
-                {emote, std::move(tooltip), flags, {}, std::move(background)});
+                {emote,
+                 std::move(tooltip),
+                 flags,
+                 {},
+                 std::move(background),
+                 frame.isEmpty() ? nullptr : Image::fromUrl(Url{frame})});
         };
 
         if (!this->isYouTube_ && !this->isTikTok_ && !this->isKick_)
@@ -7537,7 +7553,7 @@ void UserInfoPopup::refreshIdentityBadges()
                         else
                         {
                             appendBadge(badge.emote, badge.flag, {},
-                                        badge.background);
+                                        badge.background, badge.frame);
                         }
                     }
                 }

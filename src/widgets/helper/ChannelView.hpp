@@ -434,8 +434,6 @@ private:
 
     int getLayoutWidth() const;
     float effectiveBadgeScale() const;
-    /// On usercards, which can ignore the badge switches
-    bool showsAllBadges() const;
     MessageLayoutContext makeLayoutContext(const Message &message,
                                            MessageElementFlags flags,
                                            Channel *selectedChannel,

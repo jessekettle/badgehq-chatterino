@@ -2,7 +2,6 @@
 
 #include "Application.hpp"
 #include "messages/Emote.hpp"
-#include "messages/layouts/MessageLayoutContext.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
@@ -226,6 +225,7 @@ std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
             .flag = MessageElementFlag::BadgeBadgeHQ,
             .background =
                 badge->color.isEmpty() ? QColor{} : QColor(badge->color),
+            .frame = badge->frame,
         });
     }
 
@@ -271,7 +271,7 @@ void BadgeHQBadgesElement::addExtra(const QString &provider,
     });
 }
 
-std::vector<ChatBadge> BadgeHQBadgesElement::badges(bool all) const
+std::vector<ChatBadge> BadgeHQBadgesElement::badges() const
 {
     const auto *provider = getApp()->getBadgeHQBadges();
     if (provider == nullptr)
@@ -289,14 +289,14 @@ std::vector<ChatBadge> BadgeHQBadgesElement::badges(bool all) const
             .element = element.get(),
         });
     }
-    return resolveChatBadges(*provider, this->user_, extra, all);
+    return resolveChatBadges(*provider, this->user_, extra);
 }
 
 void BadgeHQBadgesElement::addToContainer(MessageLayoutContainer &container,
                                           const MessageLayoutContext &ctx)
 {
     // every badge checks its own flag
-    for (const auto &badge : this->badges(ctx.allBadges))
+    for (const auto &badge : this->badges())
     {
         this->elementFor(badge)->addToContainer(container, ctx);
     }
@@ -312,6 +312,7 @@ MessageElement *BadgeHQBadgesElement::elementFor(const ChatBadge &badge)
     const auto made =
         std::ranges::find_if(this->made_, [&](const auto &element) {
             return element->getEmote() == badge.emote &&
+                   element->frame() == badge.frame &&
                    element->getFlags() == badge.flag;
         });
     if (made != this->made_.end())
@@ -328,6 +329,7 @@ MessageElement *BadgeHQBadgesElement::elementFor(const ChatBadge &badge)
     {
         this->made_.push_back(
             std::make_unique<BadgeElement>(badge.emote, badge.flag));
+        this->made_.back()->setFrame(badge.frame);
     }
     return this->made_.back().get();
 }

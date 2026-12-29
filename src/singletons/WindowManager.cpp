@@ -227,8 +227,6 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->forceLayoutChannelViewsListener.add(
         settings.highlightMatchedFragments);
     this->forceLayoutChannelViewsListener.add(
-        settings.badgehqUsercardAllBadges);
-    this->forceLayoutChannelViewsListener.add(
         settings.removeSpacesBetweenEmotes);
     this->forceLayoutChannelViewsListener.add(settings.enableEmoteModifiers);
     this->forceLayoutChannelViewsListener.add(settings.disabledEmoteModifiers);

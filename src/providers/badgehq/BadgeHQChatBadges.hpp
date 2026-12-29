@@ -20,6 +20,8 @@ struct ChatBadge {
     MessageElementFlag flag = MessageElementFlag::BadgeBadgeHQ;
     /// Drawn behind the badge if valid
     QColor background;
+    /// Picture drawn over the badge, empty for none
+    QString frame;
     /// Set if this badge already has an element
     MessageElement *element = nullptr;
 };
@@ -55,7 +57,7 @@ public:
     void addExtra(const QString &provider,
                   std::unique_ptr<MessageElement> element);
 
-    std::vector<ChatBadge> badges(bool all = false) const;
+    std::vector<ChatBadge> badges() const;
 
     void addToContainer(MessageLayoutContainer &container,
                         const MessageLayoutContext &ctx) override;

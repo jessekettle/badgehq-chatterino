@@ -715,6 +715,10 @@ public:
 
     EmotePtr getEmote() const;
 
+    /// A picture drawn over the badge at the same size, empty for none
+    void setFrame(const QString &url);
+    QString frame() const;
+
     void setTwitchBadge(QString setID, QString version);
     std::optional<QString> twitchBadgeSetID() const;
     std::optional<QString> twitchBadgeVersion() const;
@@ -729,6 +733,7 @@ protected:
     virtual MessageLayoutElement *makeImageLayoutElement(const ImagePtr &image,
                                                          QSizeF size);
     EmotePtr emote_;
+    ImagePtr frame_;
     QString twitchBadgeSetID_;
     QString twitchBadgeVersion_;
 };

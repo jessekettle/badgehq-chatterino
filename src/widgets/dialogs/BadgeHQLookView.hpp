@@ -36,6 +36,8 @@ class BadgeHQLookView final : public BaseWidget
 public:
     struct Badge {
         ImagePtr image;
+        /// Drawn over the badge, null for none
+        ImagePtr frame;
         QString title;
         QString source;
         QColor background;

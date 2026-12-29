@@ -288,14 +288,26 @@ bool parseThirdParty(const QJsonObject &root, List &list)
                        webUrl(object.value("i2").toString()),
                        webUrl(object.value("i3").toString())},
             .color = object.value("c").toString(),
+            .frame = {},
         });
         if (!badge)
         {
             continue;
         }
+        // not everyone with this badge has the same frame
+        const auto frames = object.value("frames").toObject();
         for (const auto &user : object.value("users").toArray())
         {
-            addOwner(list.ids, toId(user), badge);
+            const auto id = toId(user);
+            const auto frame = webUrl(frames.value(id).toString());
+            if (frame.isEmpty())
+            {
+                addOwner(list.ids, id, badge);
+                continue;
+            }
+            auto framed = std::make_shared<Badge>(*badge);
+            framed->frame = frame;
+            addOwner(list.ids, id, framed);
         }
         for (const auto &login : object.value("logins").toArray())
         {

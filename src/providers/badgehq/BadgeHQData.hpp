@@ -41,6 +41,8 @@ struct Badge {
     std::array<QString, 3> images;
     /// Background colour, empty for none
     QString color;
+    /// Picture that goes on top at the same size, empty for none
+    QString frame;
 
     bool isStreamNookMember() const;
 };

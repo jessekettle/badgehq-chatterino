@@ -52,7 +52,8 @@ const QByteArray THIRD_LIST = R"json({
         {"s": "ffz", "t": "FFZ Supporter", "i1": "https://a.example/copy",
          "users": ["1"]},
         {"s": "wydios", "t": "Owner", "i1": "https://b.example/18.gif",
-         "users": ["1", 2]},
+         "users": ["1", 2], "frames": {"2": "https://b.example/frame.webp",
+                                       "1": "javascript:alert(1)"}},
         {"s": "limerino", "t": "Off", "i1": "https://c.example/1",
          "users": ["1"]},
         {"s": "unknown", "t": "Unknown", "i1": "https://c.example/1",
@@ -318,6 +319,17 @@ TEST(BadgeHQData, thirdPartyBadges)
               QStringList({"ffz", "wydios", "streamnook", "badgehq",
                            "badgehq"}));
     EXPECT_EQ(badges[0]->color, "#755000");
+
+    // a frame is only on the person wearing it
+    EXPECT_EQ(badges[1]->frame, "");
+    const auto framed = snapshot.badges("2", "", {});
+    const auto wydios = std::ranges::find(framed, "wydios",
+                                          [](const auto &badge) {
+                                              return badge->provider;
+                                          });
+    ASSERT_NE(wydios, framed.end());
+    EXPECT_EQ((*wydios)->frame, "https://b.example/frame.webp");
+    EXPECT_EQ((*wydios)->images, badges[1]->images);
 
     // by login
     EXPECT_EQ(providers(snapshot.badges("50", "SOMEONE", {})),
