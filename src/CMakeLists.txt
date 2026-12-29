@@ -691,6 +691,8 @@ set(SOURCE_FILES
         providers/twitch/TwitchUserLogs.hpp
         providers/twitch/TwitchUsers.cpp
         providers/twitch/TwitchUsers.hpp
+        providers/twitch/ChatColors.cpp
+        providers/twitch/ChatColors.hpp
         providers/twitch/UserColor.cpp
         providers/twitch/UserColor.hpp
 

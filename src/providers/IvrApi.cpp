@@ -159,6 +159,25 @@ void IvrApi::getUser(QString userName,
         .execute();
 }
 
+void IvrApi::getChatColors(const QStringList &logins,
+                           ResultCallback<QByteArray> successCallback,
+                           IvrFailureCallback failureCallback)
+{
+    QUrlQuery query;
+    query.addQueryItem("login", logins.join(','));
+
+    this->makeRequest("twitch/user", query)
+        .onSuccess([successCallback](const auto &result) {
+            successCallback(result.getData());
+        })
+        .onError([failureCallback](const auto &result) {
+            qCWarning(chatterinoIvr)
+                << "Failed to load chat colours" << result.formatError();
+            failureCallback();
+        })
+        .execute();
+}
+
 NetworkRequest IvrApi::makeRequest(QString url, QUrlQuery urlQuery)
 {
     assert(!url.startsWith("/"));

@@ -161,6 +161,11 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
                             s.badgehqTabPaints)
         ->addKeywords({"paint", "tab", "tabs", "7tv"})
         ->addTo(layout);
+    SettingWidget::checkbox("Show channel names in their chat colour",
+                            s.badgehqTabColors)
+        ->addKeywords({"color", "colour", "tab", "tabs", "name"})
+        ->setTooltip("A 7TV paint goes first when they have one")
+        ->addTo(layout);
 
     layout.addTitle("Chat");
     SettingWidget::checkbox("Load older messages when you scroll up",

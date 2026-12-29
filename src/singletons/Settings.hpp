@@ -421,6 +421,7 @@ public:
     BoolSetting badgehqFadeUsercards = {"/badgehq/fadeUsercards", true};
     BoolSetting badgehqScrollBack = {"/badgehq/scrollBack", true};
     BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};
+    BoolSetting badgehqTabColors = {"/badgehq/tabColors", true};
     BoolSetting moltorinoVanity = {"/badgehq/moltorinoVanity", true};
     BoolSetting badgehqEnterPicks = {"/badgehq/enterPicksSuggestion", false};
     /// Draw finished emotes as pictures while typing

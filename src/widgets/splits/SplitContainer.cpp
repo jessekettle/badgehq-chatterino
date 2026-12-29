@@ -13,6 +13,7 @@
 #include "providers/kick/KickChannel.hpp"
 #include "providers/twitch/ActivityChannel.hpp"
 #include "providers/twitch/ActivityFeed.hpp"
+#include "providers/twitch/ChatColors.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/youtube/YouTubeChatServer.hpp"
 #include "singletons/Fonts.hpp"
@@ -1070,11 +1071,18 @@ void SplitContainer::refreshTabTitle()
         first = false;
 
         const auto channel = chatWidget->getChannel();
-        NotebookTab::ChannelName name{.text = channelName};
+        NotebookTab::ChannelName name{.text = channelName,
+                                      .channel = channel};
         if (auto *twitch = dynamic_cast<TwitchChannel *>(channel.get());
             twitch != nullptr && channel->getType() == Channel::Type::Twitch)
         {
             name.login = twitch->getName();
+            chatcolors::load(twitch->getName(), [tab = QPointer(this->tab_)] {
+                if (tab)
+                {
+                    tab->QWidget::update();
+                }
+            });
             const auto load = [tab = QPointer(this->tab_), twitch] {
                 activityfeed::loadCosmetics(twitch->roomId(), twitch->getName(),
                                             [tab] {

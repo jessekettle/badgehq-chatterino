@@ -113,8 +113,18 @@ public:
         QString text;
         QString login;
         bool kick = false;
+        std::weak_ptr<Channel> channel;
 
-        bool operator==(const ChannelName &) const = default;
+        /// Their chat colour, invalid if it isn't known
+        QColor color() const;
+
+        bool operator==(const ChannelName &other) const
+        {
+            return this->text == other.text && this->login == other.login &&
+                   this->kick == other.kick &&
+                   !this->channel.owner_before(other.channel) &&
+                   !other.channel.owner_before(this->channel);
+        }
     };
     void setChannelNames(std::vector<ChannelName> names);
 
@@ -170,8 +180,8 @@ protected:
 private:
     void showRenameDialog();
 
-    /// Draws the title with every channel's name in its 7TV paint. False if
-    /// there's no paint to show.
+    /// Draws the title with every channel's name in its 7TV paint or chat
+    /// colour. False if there's neither.
     bool drawPaintedTitle(QPainter &painter, const QRect &rect,
                           const QString &title, const QColor &color,
                           bool alignLeft);

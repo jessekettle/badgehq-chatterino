@@ -120,6 +120,11 @@ public:
     void getUser(QString userName, ResultCallback<IvrUserProfile> resultCallback,
                  IvrFailureCallback failureCallback);
 
+    /// Raw reply for up to 50 logins
+    void getChatColors(const QStringList &logins,
+                       ResultCallback<QByteArray> resultCallback,
+                       IvrFailureCallback failureCallback);
+
     static void initialize();
 
     IvrApi() = default;

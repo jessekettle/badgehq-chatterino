@@ -6,13 +6,17 @@
 
 #include "Application.hpp"
 #include "common/Channel.hpp"
+#include "common/ChannelChatters.hpp"
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/hotkeys/HotkeyCategory.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/recording/ChatRecordingController.hpp"
+#include "controllers/userdata/UserDataController.hpp"
 #include "providers/seventv/paints/Paint.hpp"
 #include "providers/seventv/SeventvPaints.hpp"
+#include "providers/twitch/ChatColors.hpp"
+#include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
@@ -358,6 +362,11 @@ NotebookTab::NotebookTab(Notebook *notebook, Role role)
         this->update();
     });
     getSettings()->badgehqTabPaints.connect(
+        [this](auto, auto) {
+            this->update();
+        },
+        this->managedConnections_, false);
+    getSettings()->badgehqTabColors.connect(
         [this](auto, auto) {
             this->update();
         },
@@ -1628,6 +1637,32 @@ void NotebookTab::moveAnimated(QPoint targetPos, bool animated)
     this->positionChangedAnimation_.start();
 }
 
+QColor NotebookTab::ChannelName::color() const
+{
+    const auto shared = this->channel.lock();
+    if (const auto *twitch = dynamic_cast<const TwitchChannel *>(shared.get());
+        twitch != nullptr && !twitch->roomId().isEmpty())
+    {
+        // picked with /setcolor
+        const auto user = getApp()->getUserData()->getUser(twitch->roomId());
+        if (user && user->color && user->color->isValid())
+        {
+            return *user->color;
+        }
+    }
+
+    if (const auto *chatters =
+            dynamic_cast<const ChannelChatters *>(shared.get()))
+    {
+        const auto color = chatters->getUserColor(this->login);
+        if (color.isValid())
+        {
+            return color;
+        }
+    }
+    return this->kick ? QColor() : chatcolors::get(this->login);
+}
+
 void NotebookTab::setChannelNames(std::vector<ChannelName> names)
 {
     if (!this->knowsPaints_)
@@ -1659,8 +1694,10 @@ bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
                                    bool alignLeft)
 {
     const auto *settings = getSettings();
+    const bool usePaints =
+        settings->badgehqTabPaints && settings->displaySevenTVPaints;
     if (this->role_ != Role::Page || this->channelNames_.empty() ||
-        !settings->badgehqTabPaints || !settings->displaySevenTVPaints)
+        (!usePaints && !settings->badgehqTabColors))
     {
         return false;
     }
@@ -1678,9 +1715,10 @@ bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
 
     const auto *paints = getApp()->getSeventvPaints();
     std::vector<std::shared_ptr<Paint>> found;
+    std::vector<QColor> chatColors;
     for (const auto &name : names)
     {
-        found.push_back(name.login.isEmpty()
+        found.push_back(!usePaints || name.login.isEmpty()
                             ? nullptr
                             : paints->getPaint(name.login, name.kick));
         if (found.back() && !found.back()->loaded())
@@ -1689,10 +1727,23 @@ bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
             found.back() = nullptr;
             this->paintTimer_.start(500);
         }
+
+        QColor chatColor;
+        if (settings->badgehqTabColors && !name.login.isEmpty())
+        {
+            chatColor = name.color();
+        }
+        if (chatColor.isValid())
+        {
+            getApp()->getThemes()->normalizeColor(chatColor);
+        }
+        chatColors.push_back(chatColor);
     }
-    if (std::ranges::none_of(found, [](const auto &paint) {
-            return paint != nullptr;
-        }))
+    if (std::ranges::none_of(found,
+                             [](const auto &paint) {
+                                 return paint != nullptr;
+                             }) &&
+        std::ranges::none_of(chatColors, &QColor::isValid))
     {
         return false;
     }
@@ -1740,7 +1791,9 @@ bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
         }
         else
         {
+            painter.setPen(chatColors[i].isValid() ? chatColors[i] : color);
             painter.drawText(QPointF(x, y + metrics.ascent()), text);
+            painter.setPen(color);
         }
         x += advance;
     }

@@ -12,7 +12,7 @@
 - Minor: The top of a usercard shows all of someone's badges, even ones you turned off in chat. There's a switch for it in the BadgeHQ settings.
 - Minor: Usercards can be resized from any edge or corner.
 - Minor: Usercards now start plain and fade into the person's own look.
-- Minor: Channel names on tabs now show in their 7TV paint.
+- Minor: Channel names on tabs now show in their 7TV paint, or their chat colour if they don't have one.
 - Minor: Added BadgeHQ and BadgeHQ Light themes.
 - Minor: Added tab and typing animations.
 - Minor: The settings use the same fonts as the BadgeHQ site.
