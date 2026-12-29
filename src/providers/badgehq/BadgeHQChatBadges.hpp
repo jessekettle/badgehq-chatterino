@@ -36,9 +36,11 @@ std::vector<ChatBadge> ffzChannelChatBadges(const TwitchChannel *channel,
 
 /// All badges to draw for a user, in order. `extra` are badges that aren't in
 /// any list, like the Twitch one ("twitch"), they're sorted in with the rest.
+/// `all` is with the ones that are switched off in the settings.
 std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
                                          const ChatBadgeUser &user,
-                                         const std::vector<ChatBadge> &extra);
+                                         const std::vector<ChatBadge> &extra,
+                                         bool all = false);
 
 /// A user's badges from every source. They're looked up on layout, so messages
 /// that are already in chat follow the settings and list updates.
@@ -53,7 +55,7 @@ public:
     void addExtra(const QString &provider,
                   std::unique_ptr<MessageElement> element);
 
-    std::vector<ChatBadge> badges() const;
+    std::vector<ChatBadge> badges(bool all = false) const;
 
     void addToContainer(MessageLayoutContainer &container,
                         const MessageLayoutContext &ctx) override;

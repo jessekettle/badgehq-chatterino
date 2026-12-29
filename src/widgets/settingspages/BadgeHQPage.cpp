@@ -144,6 +144,12 @@ void BadgeHQPage::initLayout(GeneralPageView &layout)
         ->setTooltip("How big a usercard is when you open one. 100% is the "
                      "same size as the rest of the app.")
         ->addTo(layout);
+    SettingWidget::checkbox("Show badges you turned off in chat",
+                            s.badgehqUsercardAllBadges)
+        ->addKeywords({"usercard", "all badges", "sources"})
+        ->setTooltip("Usercards show someone's badges the way they set them "
+                     "up, whatever is switched off under Sources")
+        ->addTo(layout);
     SettingWidget::checkbox("Show BadgeHQ looks", s.badgehqUsercards)
         ->addKeywords({"usercard", "backdrop", "border", "profile"})
         ->setTooltip("People's worn badges, painted name, leaderboard place, "

@@ -5703,6 +5703,12 @@ void ChannelView::setSelection(const SelectionItem &start,
     this->setSelection({start, end});
 }
 
+bool ChannelView::showsAllBadges() const
+{
+    return this->context_ == Context::UserCard &&
+           getSettings()->badgehqUsercardAllBadges;
+}
+
 MessageElementFlags ChannelView::getFlags() const
 {
     auto *app = getApp();
@@ -5754,6 +5760,11 @@ MessageElementFlags ChannelView::getFlags() const
         getSettings()->repeatedMessagesShowInUsercards)
     {
         flags.set(MessageElementFlag::RepeatedMessageCounter);
+    }
+
+    if (this->showsAllBadges())
+    {
+        flags.set(MessageElementFlag::Badges);
     }
 
     if (getSettings()->hideMessageTimestampsWhenLive &&
@@ -6220,6 +6231,7 @@ MessageLayoutContext ChannelView::makeLayoutContext(const Message &message,
         .emoteScale = this->overrideEmoteScale_.value_or(this->scale()),
         .badgeScale = this->effectiveBadgeScale(),
         .centerBadges = this->centerBadges_,
+        .allBadges = this->showsAllBadges(),
         .selectedChannel = selectedChannel,
         .message = message,
         .autoModReviewExpanded =

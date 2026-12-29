@@ -1297,7 +1297,8 @@ void BadgeElement::addToContainer(MessageLayoutContainer &container,
         const auto *settings = getSettings();
         const auto enabled =
             this->matchesFlags(ctx.flags) &&
-            ((isHomiesSupporter &&
+            (ctx.allBadges ||
+             (isHomiesSupporter &&
               settings->showBadgesHomiesSupporter.getValue()) ||
              (isHomiesCustom &&
               settings->showBadgesHomiesCustom.getValue()));

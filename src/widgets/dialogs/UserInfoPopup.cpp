@@ -660,7 +660,7 @@ public:
         this->setCursor(Qt::PointingHandCursor);
         this->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         this->setMouseEffectColor(QColor(Qt::transparent));
-        this->setScaleIndependentHeight(18);
+        this->setScaleIndependentHeight(14);
         this->setMaximumWidth(qRound(LOGICAL_MAX_WIDTH * this->scale()));
     }
 
@@ -773,8 +773,8 @@ protected:
         const auto paintedHeight =
             metrics.height() + margins.top() + margins.bottom();
 
-        const auto baseline =
-            (this->height() - metrics.height()) / 2.0 + metrics.ascent();
+        // sits as low as the text of the lines around it
+        const qreal baseline = this->height() - metrics.descent();
         const auto paintedTop = baseline - margins.top() - metrics.ascent();
 
         painter.setFont(this->font());
@@ -2901,6 +2901,12 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     getSettings()->badgehqUsercards.connect(
         [this](bool) {
             this->applyBadgeHQProfile(QJsonObject(this->badgehqProfile_));
+        },
+        this->signalHolder_, false);
+    getSettings()->badgehqUsercardAllBadges.connect(
+        [this](bool) {
+            this->applyBadgeHQProfile(QJsonObject(this->badgehqProfile_));
+            this->refreshIdentityBadges();
         },
         this->signalHolder_, false);
     getSettings()->badgehqMovingUsercards.connect(
@@ -7343,7 +7349,12 @@ void UserInfoPopup::refreshIdentityBadges()
 
     if (collectBadges && identityMessage)
     {
-        const auto wordFlags = getApp()->getWindows()->getWordFlags();
+        const bool allBadges = getSettings()->badgehqUsercardAllBadges;
+        auto wordFlags = getApp()->getWindows()->getWordFlags();
+        if (allBadges)
+        {
+            wordFlags.set(MessageElementFlag::Badges);
+        }
         const auto appendBadge = [&badges, &wordFlags](
                                      const EmotePtr &emote,
                                      MessageElementFlag flag,
@@ -7478,9 +7489,9 @@ void UserInfoPopup::refreshIdentityBadges()
                         appendTwitchBadge(badge, sourceName);
                     }
                 }
-                const auto *allBadges = getApp()->getBadgeHQBadges();
-                const bool useBadgeHQ =
-                    allBadges != nullptr && allBadges->replacesProviders();
+                const auto *badgehqBadges = getApp()->getBadgeHQBadges();
+                const bool useBadgeHQ = badgehqBadges != nullptr &&
+                                        badgehqBadges->replacesProviders();
                 std::vector<QString> twitchSets;
                 for (const auto &badge : identityMessage->twitchBadges)
                 {
@@ -7515,7 +7526,8 @@ void UserInfoPopup::refreshIdentityBadges()
                         .login = identityMessage->loginName,
                     };
                     for (const auto &badge :
-                         resolveChatBadges(*allBadges, user, extra))
+                         resolveChatBadges(*badgehqBadges, user, extra,
+                                           allBadges))
                     {
                         if (badge.provider == u"twitch")
                         {

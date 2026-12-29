@@ -45,7 +45,7 @@ public:
     explicit BadgeHQLookView(QWidget *parent);
 
     /// The badges next to someone's name, in their order. `all` is with the
-    /// ones they or you turned off.
+    /// ones they turned off.
     static std::vector<Badge> wornBadges(const QJsonObject &profile,
                                          bool all = false);
 

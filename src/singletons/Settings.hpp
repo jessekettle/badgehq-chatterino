@@ -414,6 +414,9 @@ public:
     BoolSetting badgehqStreamNookMember = {"/badgehq/streamNookMember", true};
     BoolSetting badgehqUsercards = {"/badgehq/usercards", true};
     BoolSetting badgehqMovingUsercards = {"/badgehq/movingUsercards", true};
+    /// Usercards ignore the badge switches, they're for chat
+    BoolSetting badgehqUsercardAllBadges = {"/badgehq/usercardAllBadges",
+                                            true};
     IntSetting badgehqUsercardSize = {"/badgehq/usercardSize", 100};
     BoolSetting badgehqFadeUsercards = {"/badgehq/fadeUsercards", true};
     BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};

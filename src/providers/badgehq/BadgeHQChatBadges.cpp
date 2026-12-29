@@ -2,6 +2,7 @@
 
 #include "Application.hpp"
 #include "messages/Emote.hpp"
+#include "messages/layouts/MessageLayoutContext.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
@@ -197,7 +198,8 @@ std::vector<ChatBadge> ffzChannelChatBadges(const TwitchChannel *channel,
 
 std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
                                          const ChatBadgeUser &user,
-                                         const std::vector<ChatBadge> &extra)
+                                         const std::vector<ChatBadge> &extra,
+                                         bool all)
 {
     std::vector<ChatBadge> result;
 
@@ -213,7 +215,7 @@ std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
     }
 
     const auto snapshot = provider.snapshot();
-    const auto switches = provider.switches();
+    const auto switches = all ? badgehq::Switches{} : provider.switches();
 
     const auto found = snapshot->badges(user.userID, user.login, switches);
     for (const auto &badge : found)
@@ -269,7 +271,7 @@ void BadgeHQBadgesElement::addExtra(const QString &provider,
     });
 }
 
-std::vector<ChatBadge> BadgeHQBadgesElement::badges() const
+std::vector<ChatBadge> BadgeHQBadgesElement::badges(bool all) const
 {
     const auto *provider = getApp()->getBadgeHQBadges();
     if (provider == nullptr)
@@ -287,14 +289,14 @@ std::vector<ChatBadge> BadgeHQBadgesElement::badges() const
             .element = element.get(),
         });
     }
-    return resolveChatBadges(*provider, this->user_, extra);
+    return resolveChatBadges(*provider, this->user_, extra, all);
 }
 
 void BadgeHQBadgesElement::addToContainer(MessageLayoutContainer &container,
                                           const MessageLayoutContext &ctx)
 {
     // every badge checks its own flag
-    for (const auto &badge : this->badges())
+    for (const auto &badge : this->badges(ctx.allBadges))
     {
         this->elementFor(badge)->addToContainer(container, ctx);
     }

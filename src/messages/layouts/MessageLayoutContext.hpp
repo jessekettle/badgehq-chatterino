@@ -133,6 +133,8 @@ struct MessageLayoutContext {
     float emoteScale = 1;
     float badgeScale = 1;
     bool centerBadges = false;
+    /// Draw badges that are switched off too
+    bool allBadges = false;
 
     Channel *selectedChannel = nullptr;
     const Message &message;

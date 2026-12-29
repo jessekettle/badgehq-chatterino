@@ -329,20 +329,25 @@ std::vector<BadgeHQLookView::Badge> BadgeHQLookView::wornBadges(
 
     const auto snapshot = getApp()->getBadgeHQBadges()->snapshot();
 
-    // what they turned off on their profile, and what's off in here
+    // what they turned off on their profile, and what's off in here unless
+    // usercards show everything
     QSet<QString> off;
     for (const auto &id : profile["disabledSources"_L1].toArray())
     {
         off.insert(id.toString());
     }
-    for (const auto &id : getSettings()->badgehqOffSources.getValue().split(
-             u',', Qt::SkipEmptyParts))
+    if (!getSettings()->badgehqUsercardAllBadges)
     {
-        off.insert(id.trimmed());
-    }
-    if (!getSettings()->showBadgesBadgeHQ)
-    {
-        off.insert(u"badgehq"_s);
+        for (const auto &id :
+             getSettings()->badgehqOffSources.getValue().split(
+                 u',', Qt::SkipEmptyParts))
+        {
+            off.insert(id.trimmed());
+        }
+        if (!getSettings()->showBadgesBadgeHQ)
+        {
+            off.insert(u"badgehq"_s);
+        }
     }
     if (off.contains(u"homies"_s))
     {
