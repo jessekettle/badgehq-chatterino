@@ -18,13 +18,21 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: tools
         with:
           path: build-mac/tools
           key: badgehq-mac-${{ hashFiles('scripts/build-mac.sh', '.CI/build-video-dependencies.sh') }}
 
       - name: Build
         run: BUILD_TESTS=ON scripts/build-mac.sh
+
+      # also after a failed build, so the next one is quicker
+      - uses: actions/cache/save@v5
+        if: always() && steps.tools.outputs.cache-hit != 'true' && hashFiles('build-mac/tools/video/done') != ''
+        with:
+          path: build-mac/tools
+          key: ${{ steps.tools.outputs.cache-primary-key }}
 
       - name: Zip
         run: ditto -c -k --keepParent build-mac/BadgeHQChatterino.app BadgeHQChatterino-mac.zip
