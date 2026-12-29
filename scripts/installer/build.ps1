@@ -3,9 +3,10 @@
 # Needs Inno Setup 6 and the Visual Studio C++ tools.
 param(
     [Parameter(Mandatory)] [string] $Bin,
-    [string] $Output = "$PSScriptRoot\..\..\dist"
+    [string] $Output
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Output) { $Output = "$PSScriptRoot\..\..\dist" }
 
 $exe = "$Bin\BadgeHQChatterino.exe"
 $version = (Get-Item $exe).VersionInfo.ProductVersion
