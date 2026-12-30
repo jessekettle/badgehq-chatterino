@@ -2208,7 +2208,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         followButton->setEnabled(false);
         followButton->hide();
         this->updateFollowButtonAppearance();
-        avatarBox->addWidget(followButton);
+        avatarBox->addWidget(followButton, 0, Qt::AlignHCenter);
         QObject::connect(followButton, &QPushButton::clicked, this, [this] {
             this->runFollowAction();
         });
@@ -2582,9 +2582,18 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     auto user = LayoutCreator<QWidget>(actionRow)
                     .setLayoutType<QHBoxLayout>()
                     .withoutMargin();
+    // these get their own line, all in one row makes the card too wide
+    auto *moreActionsRow = new QWidget(this);
+    this->ui_.moreActionsRow = moreActionsRow;
+    moreActionsRow->hide();
+    layout->addWidget(moreActionsRow);
+    auto more = LayoutCreator<QWidget>(moreActionsRow)
+                    .setLayoutType<QHBoxLayout>()
+                    .withoutMargin();
     {
         user->addStretch(1);
-        auto usercard = user.emplace<LabelButton>("Usercard", this)
+        more->addStretch(1);
+        auto usercard = more.emplace<LabelButton>("Usercard", this)
                             .assign(&this->ui_.usercardLabel);
         auto messages = user.emplace<LabelButton>("Messages", this)
                             .assign(&this->ui_.messagesLabel);
@@ -2619,36 +2628,37 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         auto notesAction = user.emplace<LabelButton>("Notes", this)
                                .assign(&this->ui_.notesActionLabel);
         notesAction->hide();
-        auto blockAction = user.emplace<LabelButton>("Block", this)
+        auto blockAction = more.emplace<LabelButton>("Block", this)
                                .assign(&this->ui_.blockActionLabel);
         blockAction->hide();
-        auto hideAction = user.emplace<LabelButton>("Hide", this)
+        auto hideAction = more.emplace<LabelButton>("Hide", this)
                               .assign(&this->ui_.hideActionLabel);
         hideAction->hide();
         auto ignoreHighlightsAction =
-            user.emplace<LabelButton>("Ignore", this)
+            more.emplace<LabelButton>("Ignore", this)
                 .assign(&this->ui_.ignoreHighlightsActionLabel);
         ignoreHighlightsAction->hide();
-        auto crossBanAction = user.emplace<LabelButton>("Cross ban", this)
+        auto crossBanAction = more.emplace<LabelButton>("Cross ban", this)
                                   .assign(&this->ui_.crossBanActionLabel);
         crossBanAction->hide();
-        auto crossUnbanAction = user.emplace<LabelButton>("Cross unban", this)
+        auto crossUnbanAction = more.emplace<LabelButton>("Cross unban", this)
                                     .assign(&this->ui_.crossUnbanActionLabel);
         crossUnbanAction->hide();
-        auto mod = user.emplace<PixmapButton>(this);
+        auto mod = more.emplace<PixmapButton>(this);
         mod->setPixmap(getResources().buttons.mod);
         mod->setScaleIndependentSize(30, 30);
-        auto unmod = user.emplace<PixmapButton>(this);
+        auto unmod = more.emplace<PixmapButton>(this);
         unmod->setPixmap(getResources().buttons.unmod);
         unmod->setScaleIndependentSize(30, 30);
-        auto vip = user.emplace<PixmapButton>(this);
+        auto vip = more.emplace<PixmapButton>(this);
         vip->setPixmap(getResources().buttons.vip);
         vip->setScaleIndependentSize(30, 30);
-        auto unvip = user.emplace<PixmapButton>(this);
+        auto unvip = more.emplace<PixmapButton>(this);
         unvip->setPixmap(getResources().buttons.unvip);
         unvip->setScaleIndependentSize(30, 30);
 
         user->addStretch(1);
+        more->addStretch(1);
 
         QObject::connect(usercard.getElement(), &Button::leftClicked,
                          this, [this] { this->openPlatformUsercard(); });
@@ -4525,6 +4535,13 @@ void UserInfoPopup::refreshUsercardActionPlacements()
         "Ban this user across your configured channels");
     this->ui_.crossUnbanActionLabel->setToolTip(
         "Unban this user across your configured channels");
+
+    const auto buttons = this->ui_.moreActionsRow->findChildren<QWidget *>(
+        Qt::FindDirectChildrenOnly);
+    this->ui_.moreActionsRow->setVisible(
+        std::ranges::any_of(buttons, [](const QWidget *button) {
+            return !button->isHidden();
+        }));
 }
 
 void UserInfoPopup::refreshMessagesButton()

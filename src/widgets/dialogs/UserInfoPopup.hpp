@@ -428,6 +428,7 @@ private:
         CardEdge *cardEdge = nullptr;
         CardEdge *avatarFrame = nullptr;
         QWidget *actionRow = nullptr;
+        QWidget *moreActionsRow = nullptr;
 
         LabelButton *usercardLabel = nullptr;
         LabelButton *messagesLabel = nullptr;
