@@ -44,6 +44,22 @@ NotificationPage::NotificationPage()
                 settings.append(
                     this->createCheckBox("When a channel goes live",
                                          getSettings()->notificationToast));
+                auto testRow = settings.emplace<QHBoxLayout>().withoutMargin();
+                auto *test =
+                    testRow.emplace<QPushButton>("Send a test notification")
+                        .getElement();
+                auto *result = testRow.emplace<QLabel>().getElement();
+                testRow->addStretch(1);
+                QObject::connect(test, &QPushButton::clicked, this, [result] {
+                    const bool sent =
+                        getApp()->getToasts()->sendHighlightNotification(
+                            {}, "Test notification",
+                            "This is what a ping looks like.", {});
+                    result->setText(
+                        sent ? "Sent. Nothing there? Check Do Not Disturb and "
+                               "your system's notification settings."
+                             : "Your system didn't accept the notification.");
+                });
 #endif
                 settings->addSpacing(12);
                 settings.emplace<QLabel>("Channels going live");
