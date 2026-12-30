@@ -47,7 +47,9 @@ void activateHighlightNotification(const QString &channelName,
                                    const QString &messageId)
 {
     const QUrl url(channelName);
-    if (url.scheme() == u"https" && url.host() == u"www.youtube.com")
+    if (url.scheme() == u"https" &&
+        (url.host() == u"www.youtube.com" || url.host() == u"kick.com" ||
+         url.host() == u"www.tiktok.com"))
     {
         if (static_cast<ToastReaction>(
                 getSettings()->openFromToast.getValue()) !=

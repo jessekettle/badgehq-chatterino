@@ -50,7 +50,8 @@ float normalizedUiScale(float value)
 template <typename T>
 void initializeSignalVector(pajlada::Signals::SignalHolder &signalHolder,
                             ChatterinoSetting<std::vector<T>> &setting,
-                            SignalVector<T> &vec)
+                            SignalVector<T> &vec,
+                            std::vector<std::function<void()>> &reloads)
 {
     // Fill the SignalVector up with initial values
     for (auto &&item : setting.getValue())
@@ -61,6 +62,26 @@ void initializeSignalVector(pajlada::Signals::SignalHolder &signalHolder,
     // Set up a signal to
     signalHolder.managedConnect(vec.delayedItemsChanged, [&] {
         setting.setValue(vec.raw());
+    });
+
+    reloads.emplace_back([&] {
+        using Items = std::vector<T>;
+        const Items saved = setting.getValue();
+        rapidjson::Document doc;
+        auto &a = doc.GetAllocator();
+        if (pajlada::Serialize<Items>::get(saved, a) ==
+            pajlada::Serialize<Items>::get(vec.raw(), a))
+        {
+            return;
+        }
+        while (!vec.raw().empty())
+        {
+            vec.removeAt(static_cast<int>(vec.raw().size()) - 1);
+        }
+        for (const auto &item : saved)
+        {
+            vec.append(item);
+        }
     });
 }
 
@@ -576,32 +597,32 @@ Settings::Settings(const Modes &modes, const Args &args,
             pajlada::Settings::SettingManager::SaveMethod::OnlySaveIfChanged));
 
     initializeSignalVector(this->signalHolder, this->highlightedMessagesSetting,
-                           this->highlightedMessages);
+                           this->highlightedMessages, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->highlightedUsersSetting,
-                           this->highlightedUsers);
+                           this->highlightedUsers, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->highlightWordListsSetting,
-                           this->highlightWordLists);
+                           this->highlightWordLists, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->highlightedBadgesSetting,
-                           this->highlightedBadges);
+                           this->highlightedBadges, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->blacklistedUsersSetting,
-                           this->blacklistedUsers);
+                           this->blacklistedUsers, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->ignoredMessagesSetting,
-                           this->ignoredMessages);
+                           this->ignoredMessages, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->hiddenUsersSetting,
-                           this->hiddenUsers);
+                           this->hiddenUsers, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->mutedChannelsSetting,
-                           this->mutedChannels);
+                           this->mutedChannels, this->reloadLists_);
     initializeSignalVector(this->signalHolder,
                            this->autoTranslateChannelsSetting,
-                           this->autoTranslateChannels);
+                           this->autoTranslateChannels, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->filterRecordsSetting,
-                           this->filterRecords);
+                           this->filterRecords, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->nicknamesSetting,
-                           this->nicknames);
+                           this->nicknames, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->moderationActionsSetting,
-                           this->moderationActions);
+                           this->moderationActions, this->reloadLists_);
     initializeSignalVector(this->signalHolder, this->loggedChannelsSetting,
-                           this->loggedChannels);
+                           this->loggedChannels, this->reloadLists_);
 
     instance_ = this;
 
@@ -913,6 +934,11 @@ void Settings::restoreSnapshot()
         args.compareBeforeSet = true;
 
         setting->marshalJSON(snapshot[path], std::move(args));
+    }
+
+    for (const auto &reload : this->reloadLists_)
+    {
+        reload();
     }
 }
 

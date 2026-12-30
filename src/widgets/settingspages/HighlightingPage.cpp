@@ -2719,6 +2719,8 @@ HighlightingPage::HighlightingPage()
                 this->managedConnections_);
         }
 
+        layout.append(createCheckBox("Desktop notification when you're pinged",
+                                     getSettings()->desktopPings));
         layout.append(createCheckBox(
             "Play highlight sound even when Chatterino is focused",
             getSettings()->highlightAlwaysPlaySound));

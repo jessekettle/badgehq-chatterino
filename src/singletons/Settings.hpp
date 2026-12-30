@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <unordered_set>
@@ -991,6 +992,8 @@ public:
         "/notifications/suppressInitialLive", false};
 
     BoolSetting notificationToast = {"/notifications/enableToast", false};
+    BoolSetting notificationOpenTabs = {"/notifications/openTabs", false};
+    BoolSetting desktopPings = {"/notifications/desktopPings", false};
     BoolSetting createShortcutForToasts;
     IntSetting openFromToast = {"/notifications/openFromToast",
                                 static_cast<int>(ToastReaction::OpenInBrowser)};
@@ -1547,6 +1550,8 @@ private:
 
     std::unique_ptr<rapidjson::Document> snapshot_;
     std::unordered_set<std::string> snapshotUnsetPaths_;
+    /// Put the lists back to what's saved after a cancel
+    std::vector<std::function<void()>> reloadLists_;
 
     pajlada::Signals::SignalHolder signalHolder;
 };

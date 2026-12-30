@@ -2,6 +2,7 @@
 
 #include "Application.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/notifications/NotificationController.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
@@ -207,8 +208,14 @@ void TikTokChannel::applyRoom(TikTokRoom room)
     {
         this->channelAvatar_->setAvatarUrl(this->room_.avatarUrl);
     }
+    const bool isInitialUpdate = !std::exchange(this->liveKnown_, true);
     if (changedLive)
     {
+        if (this->room_.live && !isInitialUpdate)
+        {
+            getApp()->getNotifications()->notifyTabLive(
+                this->getDisplayName(), this->room_.title, this->browserUrl());
+        }
         this->liveStatusChanged.invoke();
         this->userStateChanged.invoke();
     }

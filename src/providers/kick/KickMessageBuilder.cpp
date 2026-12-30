@@ -503,6 +503,7 @@ HighlightAlert processHighlights(KickMessageBuilder &builder,
         .customSound = highlightResult.customSoundUrl.value_or(QUrl{}),
         .playSound = highlightResult.playSound,
         .windowAlert = highlightResult.alert,
+        .showInMentions = highlightResult.showInMentions,
     };
 }
 

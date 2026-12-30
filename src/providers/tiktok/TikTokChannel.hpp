@@ -67,6 +67,7 @@ private:
     std::shared_ptr<ChannelAvatarSource> channelAvatar_;
     QString lastNotice_;
     QString endedRoomID_;
+    bool liveKnown_ = false;
     QHash<QString, TikTokAuthor> authors_;
     QQueue<QString> authorOrder_;
     QSet<QString> seen_;

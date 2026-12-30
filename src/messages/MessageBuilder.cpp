@@ -1438,7 +1438,7 @@ void MessageBuilder::triggerHighlights(const Channel *channel,
                                        const MessagePtr &message,
                                        const HighlightAlert &alert)
 {
-    if (!alert.windowAlert && !alert.playSound)
+    if (!alert.windowAlert && !alert.playSound && !alert.showInMentions)
     {
         return;
     }
@@ -1467,12 +1467,16 @@ void MessageBuilder::triggerHighlights(const Channel *channel,
         return;
     }
 
-    actuallyTriggerHighlights(channelName, alert.playSound,
-                              alert.customSound, alert.windowAlert);
-
-    if (alert.playSound)
+    if (alert.playSound || alert.windowAlert)
     {
-        getApp()->getWindows()->notifyTrayHighlight(channel, message, true);
+        actuallyTriggerHighlights(channelName, alert.playSound,
+                                  alert.customSound, alert.windowAlert);
+    }
+
+    if (alert.playSound || alert.showInMentions)
+    {
+        getApp()->getWindows()->notifyTrayHighlight(channel, message,
+                                                    alert.playSound);
     }
 }
 
@@ -2163,6 +2167,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
     {
         highlight.playSound = false;
         highlight.windowAlert = false;
+        highlight.showInMentions = false;
     }
 
     return {builder.release(), highlight};
@@ -2959,6 +2964,7 @@ HighlightAlert MessageBuilder::parseHighlights(Communi::TagsRef tags,
         .customSound = customSound,
         .playSound = highlightResult.playSound,
         .windowAlert = highlightResult.alert,
+        .showInMentions = highlightResult.showInMentions,
     };
 }
 

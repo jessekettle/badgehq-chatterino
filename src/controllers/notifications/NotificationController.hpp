@@ -55,6 +55,10 @@ public:
 
     void notifyChannelLive(const NotificationPayload &payload);
 
+    /// For platforms without a channel list, only when tabs are included
+    void notifyTabLive(const QString &displayName, const QString &title,
+                       const QUrl &url) const;
+
     void notifyTwitchChannelOffline(const QString &id) const;
 
     void playSound() const;
@@ -62,6 +66,9 @@ public:
     NotificationModel *createModel(QObject *parent, Platform p);
 
 private:
+    void alertLive(const QString &channelName, const QString &title,
+                   const QUrl &url, const QString &displayName) const;
+    bool isInTabs(const NotificationPayload &payload) const;
     void fetchFakeChannels();
     void removeFakeChannel(const QString &channelName);
     void updateFakeChannel(const QString &channelName,

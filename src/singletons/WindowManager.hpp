@@ -14,6 +14,7 @@
 #include <QPoint>
 #include <QTimer>
 
+#include <functional>
 #include <memory>
 #include <set>
 #include <span>
@@ -106,6 +107,10 @@ public:
                                       const QString &messageId,
                                       bool newTab = false);
     void showMainWindow();
+    /// Is a matching channel open in a tab? With onlyInView, only the tab
+    /// you're looking at counts.
+    bool hasOpenChannel(const std::function<bool(const Channel &)> &matches,
+                        bool onlyInView = false) const;
     bool hideMainWindowToTray();
     void notifyTrayHighlight(const Channel *channel, const MessagePtr &message,
                              bool playSound);

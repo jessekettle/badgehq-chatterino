@@ -181,25 +181,15 @@ void NotificationController::notifyChannelLive(
           getSettings()->streamerModeSuppressLiveNotifications);
     bool playedSound = false;
 
+    // opening the app shouldn't announce every tab that's already live
     if (showNotification &&
-        this->isChannelNotified(payload.channelName, payload.platform,
-                                payload.resolvedChannelId))
+        (this->isChannelNotified(payload.channelName, payload.platform,
+                                 payload.resolvedChannelId) ||
+         (!payload.isInitialUpdate && this->isInTabs(payload))))
     {
-        if (Toasts::isEnabled())
-        {
-            getApp()->getToasts()->sendChannelNotification(
-                payload.channelName, payload.title, payload.url,
-                payload.displayName);
-        }
-        if (getSettings()->notificationPlaySound)
-        {
-            this->playSound();
-            playedSound = true;
-        }
-        if (getSettings()->notificationFlashTaskbar)
-        {
-            getApp()->getWindows()->sendAlert();
-        }
+        this->alertLive(payload.channelName, payload.title, payload.url,
+                        payload.displayName);
+        playedSound = getSettings()->notificationPlaySound;
     }
 
     auto liveChannel = getApp()->getTwitch()->getLiveChannel();
@@ -240,6 +230,53 @@ void NotificationController::notifyChannelLive(
     {
         this->playSound();
     }
+}
+
+bool NotificationController::isInTabs(const NotificationPayload &payload) const
+{
+    if (!getSettings()->notificationOpenTabs)
+    {
+        return false;
+    }
+    return getApp()->getWindows()->hasOpenChannel([&](const Channel &open) {
+        const bool samePlatform = payload.platform == Platform::YouTube
+                                      ? open.isYouTubeChannel()
+                                      : open.isTwitchChannel();
+        return samePlatform && open.getName().compare(payload.channelName,
+                                                      Qt::CaseInsensitive) == 0;
+    });
+}
+
+void NotificationController::alertLive(const QString &channelName,
+                                       const QString &title, const QUrl &url,
+                                       const QString &displayName) const
+{
+    if (Toasts::isEnabled())
+    {
+        getApp()->getToasts()->sendChannelNotification(channelName, title, url,
+                                                       displayName);
+    }
+    if (getSettings()->notificationPlaySound)
+    {
+        this->playSound();
+    }
+    if (getSettings()->notificationFlashTaskbar)
+    {
+        getApp()->getWindows()->sendAlert();
+    }
+}
+
+void NotificationController::notifyTabLive(const QString &displayName,
+                                           const QString &title,
+                                           const QUrl &url) const
+{
+    if (!getSettings()->notificationOpenTabs ||
+        (getApp()->getStreamerMode()->isEnabled() &&
+         getSettings()->streamerModeSuppressLiveNotifications))
+    {
+        return;
+    }
+    this->alertLive(displayName, title, url, displayName);
 }
 
 void NotificationController::notifyTwitchChannelOffline(const QString &id) const

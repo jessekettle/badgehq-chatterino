@@ -1,9 +1,13 @@
 #include "controllers/highlights/HighlightBadge.hpp"
 #include "controllers/highlights/HighlightModel.hpp"
 #include "controllers/highlights/HighlightPhrase.hpp"
+#include "common/Args.hpp"
+#include "common/Modes.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
+#include "singletons/Settings.hpp"
 #include "Test.hpp"
 
+#include <QTemporaryDir>
 #include <rapidjson/document.h>
 
 using namespace chatterino;
@@ -100,4 +104,25 @@ TEST(HighlightUserList, matchesWholeNames)
     }
     list.setEnabled(false);
     EXPECT_FALSE(list.isMatch("nightbot"));
+}
+
+TEST(HighlightToggle, cancelPutsTheListBack)
+{
+    QTemporaryDir dir;
+    Settings settings(Modes{}, Args{}, dir.path(), {.isTest = true});
+    auto &items = settings.highlightedMessages;
+    items.append(makePhrase());
+    items.delayedItemsChanged.invoke();
+    settings.saveSnapshot();
+
+    auto changed = makePhrase();
+    changed.setEnabled(false);
+    items.removeAt(0);
+    items.append(changed);
+    items.append(changed);
+    items.delayedItemsChanged.invoke();
+    settings.restoreSnapshot();
+
+    ASSERT_EQ(items.raw().size(), 1);
+    EXPECT_TRUE(items.raw()[0].isEnabled());
 }

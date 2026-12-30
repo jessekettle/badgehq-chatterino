@@ -860,6 +860,53 @@ bool WindowManager::hideMainWindowToTray()
 #endif
 }
 
+bool WindowManager::hasOpenChannel(
+    const std::function<bool(const Channel &)> &matches, bool onlyInView) const
+{
+    for (auto *window : this->windows_)
+    {
+        if (window == nullptr || (onlyInView && (!window->isActiveWindow() ||
+                                                 window->isMinimized())))
+        {
+            continue;
+        }
+
+        auto &notebook = window->getNotebook();
+        for (int i = 0; i < notebook.getPageCount(); ++i)
+        {
+            auto *page = dynamic_cast<SplitContainer *>(notebook.getPageAt(i));
+            if (page == nullptr ||
+                (onlyInView && page != notebook.getSelectedPage()))
+            {
+                continue;
+            }
+            for (auto *split : page->getSplits())
+            {
+                const auto channel = split->getChannel();
+                if (channel == nullptr)
+                {
+                    continue;
+                }
+                if (matches(*channel))
+                {
+                    return true;
+                }
+                if (auto *multi = dynamic_cast<MultiChannel *>(channel.get()))
+                {
+                    for (const auto &child : multi->channels())
+                    {
+                        if (child.channel && matches(*child.channel))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
 void WindowManager::notifyTrayHighlight(const Channel *channel,
                                         const MessagePtr &message,
                                         bool playSound)

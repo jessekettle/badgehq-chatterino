@@ -259,7 +259,7 @@ void SettingsDialog::addTabs()
     this->ui_.tabContainer->addSpacing(16);
     this->addTab([]{return new KeyboardSettingsPage;}, "Hotkeys",        ":/settings/hotkeys.svg", {}, 1.05F);
     this->addTab([]{return new ModerationPage;},       "Moderation",     ":/settings/moderation.svg", SettingsTabId::Moderation, 1.00F);
-    this->addTab([]{return new NotificationPage;},     "Live Notifications",  ":/settings/live-notifications.svg", {}, 1.15F);
+    this->addTab([]{return new NotificationPage;},     "Notifications",       ":/settings/live-notifications.svg", {}, 1.15F);
     this->addTab([]{return new ExternalToolsPage;},    "External tools", ":/settings/external-tools.svg", {}, 1.05F);
 #ifdef CHATTERINO_HAVE_PLUGINS
     this->addTab([]{return new PluginsPage;},          "Plugins",        ":/settings/plugins.svg", {}, 1.04F);

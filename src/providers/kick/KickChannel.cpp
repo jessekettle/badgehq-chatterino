@@ -5,6 +5,7 @@
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/emotes/EmoteController.hpp"
+#include "controllers/notifications/NotificationController.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Link.hpp"
 #include "messages/Message.hpp"
@@ -30,7 +31,10 @@
 #include "util/Helpers.hpp"
 #include "util/PostToThread.hpp"
 
+#include <QStringBuilder>
+
 #include <algorithm>
+#include <utility>
 
 using namespace Qt::Literals::StringLiterals;
 using namespace std::chrono_literals;
@@ -420,6 +424,7 @@ bool KickChannel::updateLiveStatus(bool live, const QString &title)
 {
     const bool titleChanged = this->streamData_.title != title;
     const bool liveChanged = this->streamData_.isLive != live;
+    const bool isInitialUpdate = !std::exchange(this->liveKnown_, true);
     this->streamData_.title = title;
     if (liveChanged)
     {
@@ -427,6 +432,12 @@ bool KickChannel::updateLiveStatus(bool live, const QString &title)
 
         if (this->streamData_.isLive)
         {
+            if (!isInitialUpdate)
+            {
+                getApp()->getNotifications()->notifyTabLive(
+                    this->getDisplayName(), title,
+                    QUrl(u"https://kick.com/" % this->getName()));
+            }
             this->addMessage(
                 MessageBuilder::makeLiveMessage(
                     HelixMinimalUser{

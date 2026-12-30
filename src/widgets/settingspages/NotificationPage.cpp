@@ -34,15 +34,29 @@ NotificationPage::NotificationPage()
         {
             auto settings = tabs.appendTab(new QVBoxLayout, "Options");
             {
-                settings.emplace<QLabel>(
-                    "You can be informed when certain channels go live. You "
-                    "can be informed in multiple ways:");
+#if defined(Q_OS_WIN) || defined(CHATTERINO_WITH_LIBNOTIFY)
+                settings.emplace<QLabel>("Desktop notifications");
+                settings.append(this->createCheckBox(
+                    "When you're pinged", getSettings()->desktopPings,
+                    "Shows who pinged you, the channel and the message. Click "
+                    "it to jump there.\nIncludes every highlight that shows in "
+                    "mentions or plays a sound."));
+                settings.append(
+                    this->createCheckBox("When a channel goes live",
+                                         getSettings()->notificationToast));
+#endif
+                settings->addSpacing(12);
+                settings.emplace<QLabel>("Channels going live");
+                settings.append(this->createCheckBox(
+                    "Include every channel in your tabs",
+                    getSettings()->notificationOpenTabs,
+                    "Without this, only the channels in the lists here "
+                    "count."));
 
                 settings.append(this->createCheckBox(
                     "Flash taskbar", getSettings()->notificationFlashTaskbar));
-                settings.append(
-                    this->createCheckBox("Play sound for selected channels",
-                                         getSettings()->notificationPlaySound));
+                settings.append(this->createCheckBox(
+                    "Play sound", getSettings()->notificationPlaySound));
                 settings.append(this->createCheckBox(
                     "Play sound for any channel going live",
                     getSettings()->notificationOnAnyChannel));
@@ -50,10 +64,6 @@ NotificationPage::NotificationPage()
                 settings.append(this->createCheckBox(
                     "Suppress live notifications on startup",
                     getSettings()->suppressInitialLiveNotification));
-#if defined(Q_OS_WIN) || defined(CHATTERINO_WITH_LIBNOTIFY)
-                settings.append(this->createCheckBox(
-                    "Show notification", getSettings()->notificationToast));
-#endif
 #ifdef Q_OS_WIN
                 settings.append(this->createCheckBox(
                     "Create start menu shortcut (requires "
@@ -67,9 +77,7 @@ NotificationPage::NotificationPage()
 #if defined(Q_OS_WIN) || defined(CHATTERINO_WITH_LIBNOTIFY)
                 auto openIn = settings.emplace<QHBoxLayout>().withoutMargin();
                 {
-                    openIn
-                        .emplace<QLabel>(
-                            "Action when clicking on a notification:  ")
+                    openIn.emplace<QLabel>("Clicking a live notification:  ")
                         ->setSizePolicy(QSizePolicy::Maximum,
                                         QSizePolicy::Preferred);
 

@@ -141,12 +141,36 @@ void TrayController::notifyHighlight(const Channel *channel,
                                      const MessagePtr &message,
                                      bool playSound)
 {
-    if (!playSound || !this->hiddenToTray_ ||
-        !getSettings()->trayNotifyOnSoundHighlights ||
-        this->notificationsMuted() || channel == nullptr ||
-        message == nullptr || channel->getType() != Channel::Type::Twitch)
+    if (this->notificationsMuted() || channel == nullptr || message == nullptr)
     {
         return;
+    }
+    const bool isTwitch = channel->getType() == Channel::Type::Twitch;
+    const bool fromTray = playSound && isTwitch && this->hiddenToTray_ &&
+                          getSettings()->trayNotifyOnSoundHighlights;
+    if (!fromTray)
+    {
+        // no need for a pop-up about the chat you're reading
+        if (!getSettings()->desktopPings || this->windows_.hasOpenChannel(
+                                                [channel](const Channel &open) {
+                                                    return &open == channel;
+                                                },
+                                                true))
+        {
+            return;
+        }
+        if (!isTwitch)
+        {
+            const auto name = pingDisplayName(message);
+            const auto title =
+                channel->getType() == Channel::Type::TwitchWhispers
+                    ? QStringLiteral("Whisper from %1").arg(name)
+                    : QStringLiteral("%1 in %2")
+                          .arg(name, channel->getDisplayName());
+            getApp()->getToasts()->sendHighlightNotification(
+                {}, title, cleanForTray(message->messageText), {});
+            return;
+        }
     }
 
     RecentPing ping;

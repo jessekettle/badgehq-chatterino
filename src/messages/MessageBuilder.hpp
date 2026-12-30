@@ -91,6 +91,7 @@ struct HighlightAlert {
     QUrl customSound;
     bool playSound = false;
     bool windowAlert = false;
+    bool showInMentions = false;
 };
 class MessageBuilder
 {

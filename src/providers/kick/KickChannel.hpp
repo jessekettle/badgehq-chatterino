@@ -221,6 +221,7 @@ private:
     bool isVip_ = false;
 
     StreamData streamData_;
+    bool liveKnown_ = false;
     std::map<unsigned, ImagePtr> subBadgeImages_;
     std::unordered_map<unsigned, EmotePtr> subBadges_;
 };

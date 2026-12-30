@@ -7,6 +7,8 @@
 - Channel names on tabs show in their 7TV paint or chat colour. Right click a tab to pick your own.
 - Changing a filter or highlight updates the messages already in chat.
 - One user highlight can hold a whole list of people. Highlights can be turned off or duplicated.
+- Desktop notifications when you're pinged, with the channel and message. Click one to jump to it.
+- Get told when any channel in your tabs goes live. Both are in Settings > Notifications.
 - Dark and light BadgeHQ themes.
 
 Everything from Moltorino is still here. Most of this can be changed in the BadgeHQ settings.
