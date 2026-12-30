@@ -82,6 +82,8 @@ struct Message {
     std::shared_ptr<MessageThread> replyThread;
     MessagePtr replyParent;
     MessagePtr translatedFrom;
+    /// The language this was translated into, or was already in
+    mutable QString translationLanguage;
     enum class ReplyStatus : std::uint8_t {
 
         NotReplyable,

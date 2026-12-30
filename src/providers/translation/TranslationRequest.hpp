@@ -32,6 +32,20 @@ ExpectedStr<ProviderRequest> makeProviderRequest(
     qsizetype googleClientIndex = 0);
 std::optional<TranslationResult> parseProviderResponse(
     TranslationProvider provider, const NetworkResult &result);
+struct BatchRequest {
+    QUrl url;
+    QByteArray contentType;
+    QByteArray body;
+};
+
+/// Only for the two free providers
+BatchRequest makeBatchRequest(TranslationProvider provider,
+                              const std::vector<QString> &texts,
+                              const QString &target,
+                              qsizetype googleClientIndex = 0);
+/// Empty if the response isn't one result for each text
+std::vector<std::optional<TranslationResult>> parseBatchResponse(
+    TranslationProvider provider, const QByteArray &data, size_t count);
 QString failureMessage();
 
 }

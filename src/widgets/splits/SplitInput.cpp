@@ -4,6 +4,8 @@
 
 #include "widgets/splits/SplitInput.hpp"
 
+#include "widgets/helper/TranslateChatMenu.hpp"
+
 #include "Application.hpp"
 #include "common/Channel.hpp"
 #include "common/enums/MessageOverflow.hpp"
@@ -4086,18 +4088,8 @@ void SplitInput::openOutgoingTranslationMenu()
             });
     };
 
-    static const std::vector<QString> commonLanguages{
-        QStringLiteral("en"),    QStringLiteral("morse"),
-        QStringLiteral("es"),    QStringLiteral("pt"),
-        QStringLiteral("fr"),    QStringLiteral("de"),
-        QStringLiteral("it"),    QStringLiteral("nl"),
-        QStringLiteral("pl"),    QStringLiteral("tr"),
-        QStringLiteral("ru"),    QStringLiteral("ja"),
-        QStringLiteral("ko"),    QStringLiteral("zh-cn"),
-        QStringLiteral("zh-tw"),
-        QStringLiteral("ar"),
-    };
-    const auto isCommonLanguage = [](const QString &code) {
+    const auto &commonLanguages = commonTranslationLanguages();
+    const auto isCommonLanguage = [&](const QString &code) {
         return std::ranges::find(commonLanguages, code) !=
                commonLanguages.end();
     };
@@ -4155,21 +4147,7 @@ void SplitInput::openOutgoingTranslationMenu()
     if (supportsAutoTranslation && !channelName.isEmpty())
     {
         menu->addSeparator();
-        auto *autoTranslate = menu->addAction("Translate this chat");
-        autoTranslate->setCheckable(true);
-        autoTranslate->setChecked(
-            getSettings()->isAutoTranslateChannel(channelName));
-        autoTranslate->setToolTip(
-            "Translates every message as it arrives. Very fast chats can skip "
-            "some. Change the language in Settings > Moltorino > Translation.");
-        autoTranslate->setStatusTip(autoTranslate->toolTip());
-        menu->setToolTipsVisible(true);
-        QObject::connect(
-            autoTranslate, &QAction::triggered, this,
-            [autoTranslate, channelName] {
-                autoTranslate->setChecked(
-                    getSettings()->toggleAutoTranslateChannel(channelName));
-            });
+        addTranslateChatMenu(menu, channelName);
     }
 
     menu->popup(this->ui_.outgoingTranslateButton->mapToGlobal(

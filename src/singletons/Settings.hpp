@@ -1489,6 +1489,9 @@ private:
         "/pings/muted"};
     ChatterinoSetting<std::vector<QString>> autoTranslateChannelsSetting = {
         "/moltorino/translation/autoTranslateChannels"};
+    /// "channel:language" for chats translated into their own language
+    ChatterinoSetting<std::vector<QString>> autoTranslateLanguagesSetting = {
+        "/badgehq/autoTranslateLanguages"};
     ChatterinoSetting<std::vector<QString>>
         outgoingTranslationChannelSettingsSetting = {
             "/moltorino/translation/outgoingChannelSettings"};
@@ -1522,7 +1525,10 @@ public:
     bool isAutoTranslateChannel(const QString &channelName);
     /// Whether everything said in this chat gets translated
     bool translatesChat(const Channel &channel);
-    bool toggleAutoTranslateChannel(const QString &channelName);
+    /// The language messages in this chat get translated into
+    QString autoTranslateLanguage(const QString &channelName);
+    /// For a changed language, autoTranslateChannels has its own signal
+    pajlada::Signals::NoArgSignal autoTranslateLanguageChanged;
     QString outgoingTranslationModeForChannel(const QString &channelName);
     QString outgoingTranslationTargetLanguageForChannel(
         const QString &channelName);
@@ -1533,7 +1539,8 @@ public:
     std::optional<QString> matchNickname(const QString &username);
     void mute(const QString &channelName);
     void unmute(const QString &channelName);
-    void enableAutoTranslateChannel(const QString &channelName);
+    void enableAutoTranslateChannel(const QString &channelName,
+                                    const QString &language);
     void disableAutoTranslateChannel(const QString &channelName);
 
     BoolSetting allowPopupResize = {"/moltorino/appearance/allowPopupResize",

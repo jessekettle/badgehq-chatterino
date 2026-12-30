@@ -219,6 +219,7 @@ std::shared_ptr<Message> Message::clone() const
     cloned->replyThread = this->replyThread;
     cloned->replyParent = this->replyParent;
     cloned->translatedFrom = this->translatedFrom;
+    cloned->translationLanguage = this->translationLanguage;
     cloned->count = this->count;
     cloned->reward = this->reward;
     cloned->sharedChatSourceId = this->sharedChatSourceId;

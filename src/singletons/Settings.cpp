@@ -4,6 +4,8 @@
 
 #include "singletons/Settings.hpp"
 
+#include "providers/translation/Translator.hpp"
+
 #include "Application.hpp"
 #include "common/Args.hpp"
 #include "common/Channel.hpp"
@@ -286,12 +288,23 @@ void Settings::unmute(const QString &channelName)
     }
 }
 
-void Settings::enableAutoTranslateChannel(const QString &channelName)
+void Settings::enableAutoTranslateChannel(const QString &channelName,
+                                          const QString &language)
 {
+    const auto prefix = channelName.toLower() + u':';
+    auto languages = this->autoTranslateLanguagesSetting.getValue();
+    std::erase_if(languages, [&](const QString &entry) {
+        return entry.startsWith(prefix) &&
+               entry.lastIndexOf(u':') == prefix.size() - 1;
+    });
+    languages.push_back(prefix + language);
+    this->autoTranslateLanguagesSetting.setValue(languages);
+
     if (!this->isAutoTranslateChannel(channelName))
     {
         this->autoTranslateChannels.append(channelName);
     }
+    this->autoTranslateLanguageChanged.invoke();
 }
 
 void Settings::disableAutoTranslateChannel(const QString &channelName)
@@ -322,16 +335,20 @@ bool Settings::toggleMutedChannel(const QString &channelName)
     }
 }
 
-bool Settings::toggleAutoTranslateChannel(const QString &channelName)
+QString Settings::autoTranslateLanguage(const QString &channelName)
 {
-    if (this->isAutoTranslateChannel(channelName))
+    const auto prefix = channelName.toLower() + u':';
+    for (const auto &entry : this->autoTranslateLanguagesSetting.getValue())
     {
-        this->disableAutoTranslateChannel(channelName);
-        return false;
+        if (entry.startsWith(prefix) &&
+            entry.lastIndexOf(u':') == prefix.size() - 1)
+        {
+            return normalizedTranslationTargetLanguage(
+                entry.mid(prefix.size()));
+        }
     }
-
-    this->autoTranslateChannels.append(channelName);
-    return true;
+    return normalizedTranslationTargetLanguage(
+        this->messageTranslationTargetLanguage);
 }
 
 QString Settings::outgoingTranslationModeForChannel(const QString &channelName)

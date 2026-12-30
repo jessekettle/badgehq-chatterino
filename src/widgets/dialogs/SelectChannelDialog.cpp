@@ -20,11 +20,13 @@
 #include "widgets/BasePopup.hpp"
 #include "widgets/dialogs/ActivityPage.hpp"
 #include "widgets/helper/MicroNotebook.hpp"
+#include "widgets/helper/TranslateChatMenu.hpp"
 
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QLabel>
@@ -242,11 +244,22 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
     ui.channelTranslate = new QCheckBox("Translate this chat");
     ui.channelTranslate->setVisible(false);
     ui.channelTranslate->setToolTip(
-        QString("Every message is translated into %1. Change the language in "
-                "Settings > Moltorino > Translation.")
-            .arg(translationLanguageName(normalizedTranslationTargetLanguage(
-                getSettings()->messageTranslationTargetLanguage))));
-    layout->addWidget(ui.channelTranslate);
+        "Every message is translated, the ones already in chat too.");
+    ui.translateLanguage = new QComboBox;
+    ui.translateLanguage->setVisible(false);
+    ui.translateLanguage->setAccessibleName("Translate into");
+    fillTranslationLanguages(ui.translateLanguage);
+    this->selectTranslationLanguage({});
+    auto *translateRow = new QHBoxLayout;
+    translateRow->addWidget(ui.channelTranslate);
+    translateRow->addWidget(ui.translateLanguage);
+    translateRow->addStretch(1);
+    layout->addLayout(translateRow);
+    QObject::connect(ui.channelTranslate, &QCheckBox::toggled, this,
+                     [this](bool enabled) {
+                         this->ui_.translateLanguage->setVisible(
+                             enabled && this->ui_.channel->isChecked());
+                     });
 
     QObject::connect(ui.channel, &AutoCheckedRadioButton::toggled, this,
                      [this](bool enabled) {
@@ -255,6 +268,8 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
                          ui.channelLabel->setVisible(enabled);
                          ui.channelAnonymous->setVisible(enabled);
                          ui.channelTranslate->setVisible(enabled);
+                         ui.translateLanguage->setVisible(
+                             enabled && ui.channelTranslate->isChecked());
 
                          if (enabled)
                          {
@@ -565,6 +580,13 @@ void SelectChannelDialog::suggestActivitySource(const ChannelPtr &channel)
     this->ui_.activityPage->selectChannel(channel);
 }
 
+void SelectChannelDialog::selectTranslationLanguage(const QString &channelName)
+{
+    auto *box = this->ui_.translateLanguage;
+    box->setCurrentIndex(std::max(
+        0, box->findData(getSettings()->autoTranslateLanguage(channelName))));
+}
+
 void SelectChannelDialog::ok()
 {
     if (this->ui_.notebook->isSelected(this->ui_.tiktokPage) &&
@@ -587,7 +609,8 @@ void SelectChannelDialog::ok()
         const auto name = this->ui_.channelName->text().trimmed();
         if (this->ui_.channelTranslate->isChecked())
         {
-            getSettings()->enableAutoTranslateChannel(name);
+            getSettings()->enableAutoTranslateChannel(
+                name, this->ui_.translateLanguage->currentData().toString());
         }
         else if (this->selectedChannel_ != nullptr &&
                  name.compare(this->selectedChannel_->getName(),
@@ -628,6 +651,7 @@ void SelectChannelDialog::setSelectedChannel(
             this->ui_.channelName->setText(channel->getName());
             this->ui_.channelTranslate->setChecked(
                 getSettings()->translatesChat(*channel));
+            this->selectTranslationLanguage(channel->getName());
             if (auto *twitchChannel =
                     dynamic_cast<TwitchChannel *>(channel.get()))
             {
@@ -996,6 +1020,7 @@ void SelectChannelDialog::scaleChangedEvent(float newScale)
     ui.channelName->setFont(uiFont);
     ui.channelAnonymous->setFont(uiFont);
     ui.channelTranslate->setFont(uiFont);
+    ui.translateLanguage->setFont(uiFont);
     ui.automodChannel->setFont(uiFont);
     ui.kickName->setFont(uiFont);
     ui.youtubeSource->setFont(uiFont);

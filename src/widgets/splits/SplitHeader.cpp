@@ -4,6 +4,8 @@
 
 #include "widgets/splits/SplitHeader.hpp"
 
+#include "widgets/helper/TranslateChatMenu.hpp"
+
 #include "Application.hpp"
 #include "common/network/NetworkCommon.hpp"
 #include "common/network/NetworkRequest.hpp"
@@ -1072,30 +1074,8 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     {
         menu->addSeparator();
 
-        const auto selectedChannelName =
-            this->split_->getSelectedChannel()->getName();
-        auto *autoTranslateAction = new QAction(menu.get());
-        autoTranslateAction->setText("Translate this chat");
-        autoTranslateAction->setCheckable(true);
-        autoTranslateAction->setToolTip(
-            "Translates every message as it arrives. Very fast chats can skip "
-            "some. Change the language in Settings > Moltorino > Translation.");
-        autoTranslateAction->setStatusTip(autoTranslateAction->toolTip());
-
-        QObject::connect(menu.get(), &QMenu::aboutToShow, this,
-                         [autoTranslateAction, selectedChannelName]() {
-                             autoTranslateAction->setChecked(
-                                getSettings()->isAutoTranslateChannel(
-                                    selectedChannelName));
-                         });
-        QObject::connect(autoTranslateAction, &QAction::triggered, this,
-                         [autoTranslateAction, selectedChannelName]() {
-                             autoTranslateAction->setChecked(
-                                getSettings()->toggleAutoTranslateChannel(
-                                    selectedChannelName));
-                         });
-
-        menu->addAction(autoTranslateAction);
+        addTranslateChatMenu(menu.get(),
+                             this->split_->getSelectedChannel()->getName());
     }
 
     if (auto *automations = getApp()->getChatAutomations(); automations)

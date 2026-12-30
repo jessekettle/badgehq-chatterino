@@ -1705,7 +1705,8 @@ MoltorinoPage::MoltorinoPage()
     view->addTitle("Translation");
     view->addDescription(
         "Choose how BadgeHQ Chatterino translates messages. To translate a "
-        "whole chat, tick \"Translate this chat\" when you join it.");
+        "whole chat, tick \"Translate this chat\" when you join it, or pick a "
+        "language in the chat's menu.");
 
     SettingWidget::dropdown("Translation service", s.translationProvider,
                             translationProviderItems())

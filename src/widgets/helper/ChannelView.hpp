@@ -439,6 +439,9 @@ private:
         const MessageLayoutPtr &layout);
     void translateMessage(const MessagePtr &message);
     void maybeAutoTranslateMessage(const MessagePtr &message);
+    /// Translates everything already in the chat, if it's turned on for it
+    void translateLoadedMessages();
+    void queueTranslateLoaded();
 
     int getLayoutWidth() const;
     float effectiveBadgeScale() const;
@@ -575,6 +578,7 @@ private:
     QPointF lastMiddlePressPosition_;
     QPointF currentMousePosition_;
     QTimer scrollTimer_;
+    QTimer translateTimer_;
 
     QTimer connectionMessageTimer_;
     void scheduleConnectionMessageHiding();

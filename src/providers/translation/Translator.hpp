@@ -72,6 +72,8 @@ QString translationLanguageName(const QString &language);
 bool isSupportedTranslationLanguage(const QString &language);
 QString trimTextForTranslation(QString text);
 const std::vector<TranslationLanguage> &supportedTranslationLanguages();
+/// Codes of the ones to list first
+const std::vector<QString> &commonTranslationLanguages();
 
 QString encodeMorseText(const QString &text);
 std::optional<QString> decodeMorseText(const QString &text);
@@ -82,5 +84,15 @@ void requestTextTranslation(
     TranslationSuccessCallback onSuccess, TranslationErrorCallback onError,
     TranslationFinishedCallback onFinished = {},
     std::optional<TranslationProvider> providerOverride = std::nullopt);
+
+/// One result for each text, in the same order. Empty if all of it failed.
+using TranslationBatchCallback =
+    std::function<void(std::vector<std::optional<TranslationResult>>)>;
+
+/// Whether the chosen provider is free and takes many texts at once
+bool canTranslateInBatches();
+void requestTextTranslations(const std::vector<QString> &texts,
+                             const QString &targetLanguage,
+                             TranslationBatchCallback onDone);
 
 }  // namespace chatterino

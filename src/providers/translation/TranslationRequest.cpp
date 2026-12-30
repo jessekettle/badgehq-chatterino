@@ -320,4 +320,101 @@ std::optional<TranslationResult> parseProviderResponse(
     return translated;
 }
 
+BatchRequest makeBatchRequest(TranslationProvider provider,
+                              const std::vector<QString> &texts,
+                              const QString &target,
+                              qsizetype googleClientIndex)
+{
+    const auto language = providerTargetLanguage(provider, target);
+    if (provider == TranslationProvider::MicrosoftFree)
+    {
+        QUrl url(QStringLiteral(
+            "https://edge.microsoft.com/translate/translatetext"));
+        QUrlQuery query;
+        query.addQueryItem(QStringLiteral("isEnterpriseClient"),
+                           QStringLiteral("false"));
+        query.addQueryItem(QStringLiteral("to"), language);
+        url.setQuery(query);
+        QJsonArray body;
+        for (const auto &text : texts)
+        {
+            body.append(text.toHtmlEscaped());
+        }
+        return {
+            .url = url,
+            .contentType = "application/json",
+            .body = QJsonDocument(body).toJson(QJsonDocument::Compact),
+        };
+    }
+
+    QUrl url(QStringLiteral("https://translate.googleapis.com/translate_a/t"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("client"),
+                       googleBuiltInClientIds().at(googleClientIndex));
+    query.addQueryItem(QStringLiteral("sl"), QStringLiteral("auto"));
+    query.addQueryItem(QStringLiteral("tl"), language);
+    query.addQueryItem(QStringLiteral("dt"), QStringLiteral("t"));
+    query.addQueryItem(QStringLiteral("format"), QStringLiteral("text"));
+    url.setQuery(query);
+    QByteArray body;
+    for (const auto &text : texts)
+    {
+        body += (body.isEmpty() ? "q=" : "&q=") + QUrl::toPercentEncoding(text);
+    }
+    return {
+        .url = url,
+        .contentType = "application/x-www-form-urlencoded",
+        .body = body,
+    };
+}
+
+std::vector<std::optional<TranslationResult>> parseBatchResponse(
+    TranslationProvider provider, const QByteArray &data, size_t count)
+{
+    const auto root = QJsonDocument::fromJson(data).array();
+    if (count == 0 || static_cast<size_t>(root.size()) != count)
+    {
+        return {};
+    }
+
+    std::vector<std::optional<TranslationResult>> results;
+    results.reserve(count);
+    for (const auto &value : root)
+    {
+        TranslationResult result;
+        if (provider == TranslationProvider::MicrosoftFree)
+        {
+            const auto item = value.toObject();
+            result.translatedText =
+                QTextDocumentFragment::fromHtml(item["translations"]
+                                                    .toArray()
+                                                    .at(0)
+                                                    .toObject()["text"]
+                                                    .toString())
+                    .toPlainText();
+            result.detectedLanguage =
+                item["detectedLanguage"].toObject()["language"].toString();
+        }
+        else
+        {
+            const auto item = value.toArray();
+            result.translatedText = item.at(0).toString();
+            result.detectedLanguage = item.at(1).toString();
+        }
+        result.translatedText = result.translatedText.trimmed();
+        if (result.translatedText.isEmpty())
+        {
+            results.emplace_back(std::nullopt);
+            continue;
+        }
+        const auto detected =
+            translationLanguageCodeFromInput(result.detectedLanguage);
+        result.detectedLanguage =
+            detected.isEmpty() ? normalizedLanguageCode(result.detectedLanguage)
+                               : detected;
+        results.emplace_back(std::move(result));
+    }
+    return results;
+}
+
 }

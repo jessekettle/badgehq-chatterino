@@ -323,7 +323,12 @@ void restoreSelectionIdentity(const SavedSelectionIdentity &saved,
 constexpr int SCROLLBAR_PADDING = 8;
 constexpr int MAX_AUTO_TRANSLATIONS_IN_FLIGHT_PER_CHANNEL = 5;
 constexpr int MAX_AUTO_TRANSLATIONS_IN_FLIGHT = 16;
+// new messages, when the provider takes them one by one
 constexpr int MAX_AUTO_TRANSLATIONS_WAITING_PER_CHANNEL = 40;
+constexpr int MAX_TRANSLATION_BATCHES_PER_CHANNEL = 2;
+constexpr size_t MAX_TRANSLATION_BATCH_MESSAGES = 50;
+constexpr qsizetype MAX_TRANSLATION_BATCH_LENGTH = 5000;
+constexpr int TRANSLATION_RETRY_SECONDS = 30;
 constexpr size_t MAX_SYNCHRONOUS_VIRTUALIZED_LAYOUTS = 10'000;
 
 bool hasAlternateBreak(const std::vector<size_t> &breaksFromBottom,
@@ -911,9 +916,10 @@ bool isAutoTranslatableChannel(const ChannelPtr &channel)
            type == Channel::Type::YouTube || type == Channel::Type::TikTok;
 }
 
-bool isAutoTranslatableMessage(const MessagePtr &message)
+bool isAutoTranslatableMessage(const MessagePtr &message,
+                               const QString &language)
 {
-    if (message == nullptr || message->translatedFrom != nullptr ||
+    if (message == nullptr || message->translationLanguage == language ||
         messageTextForTranslation(message).isEmpty())
     {
         return false;
@@ -991,6 +997,15 @@ QString autoTranslationRequestKey(const ChannelPtr &channel,
     return autoTranslationChannelKey(channel) % u':' % messageKey;
 }
 
+bool onlyEmotes(const TranslationRequestText &request)
+{
+    return std::ranges::all_of(request.text.split(' ', Qt::SkipEmptyParts),
+                               [&](const QString &word) {
+                                   return request.placeholderEmotes.contains(
+                                       word);
+                               });
+}
+
 QSet<QString> &autoTranslationInFlightRequests()
 {
     static QSet<QString> requests;
@@ -1023,6 +1038,58 @@ bool shouldApplyAutomaticTranslation(const MessagePtr &message,
     return translatedText != messageTextForTranslation(message);
 }
 
+/// False if there's nothing to show
+bool applyTranslation(const ChannelPtr &channel, const MessagePtr &message,
+                      const TranslationResult &translation,
+                      const QString &language,
+                      const QHash<QString, EmotePtr> &placeholderEmotes,
+                      bool skipSameLanguage)
+{
+    const auto source = originalMessageForTranslation(message);
+    // also so "Show original" doesn't translate it right away again
+    source->translationLanguage = language;
+    message->translationLanguage = language;
+    if (skipSameLanguage &&
+        !shouldApplyAutomaticTranslation(source, translation, language,
+                                         placeholderEmotes))
+    {
+        if (source != message)
+        {
+            channel->replaceMessage(message, source);
+        }
+        return true;
+    }
+
+    auto translated = makeTranslatedMessage(
+        message, translation, language, translationLanguageName(language),
+        channel.get(), placeholderEmotes);
+    if (translated == nullptr)
+    {
+        return false;
+    }
+    translated->translationLanguage = language;
+    channel->replaceMessage(message, translated);
+    return true;
+}
+
+void reportAutoTranslationFailure(const ChannelPtr &channel)
+{
+    static QHash<QString, qint64> lastErrors;
+    const auto key = autoTranslationChannelKey(channel);
+    const auto now = QDateTime::currentSecsSinceEpoch();
+    const auto previous = lastErrors.constFind(key);
+    if (previous != lastErrors.cend() && now - *previous < 600)
+    {
+        return;
+    }
+    if (lastErrors.size() >= 256)
+    {
+        lastErrors.erase(lastErrors.begin());
+    }
+    lastErrors.insert(key, now);
+    addTranslationFailedMessage(channel);
+}
+
 void translateMessageForChannel(const ChannelPtr &channel,
                                 const MessagePtr &message, QObject *caller,
                                 bool showErrors,
@@ -1038,6 +1105,8 @@ void translateMessageForChannel(const ChannelPtr &channel,
         return;
     }
 
+    const auto targetLanguage =
+        getSettings()->autoTranslateLanguage(channel->getName());
     const auto sourceMessage = originalMessageForTranslation(message);
     const auto originalEmotes = emotesFromOriginalMessage(sourceMessage);
     const auto requestText =
@@ -1056,14 +1125,9 @@ void translateMessageForChannel(const ChannelPtr &channel,
         return;
     }
 
-    // nothing but emotes
-    if (skipSameLanguage &&
-        std::ranges::all_of(requestText.text.split(' ', Qt::SkipEmptyParts),
-                            [&](const QString &word) {
-                                return requestText.placeholderEmotes.contains(
-                                    word);
-                            }))
+    if (skipSameLanguage && onlyEmotes(requestText))
     {
+        message->translationLanguage = targetLanguage;
         if (onFinished)
         {
             onFinished();
@@ -1071,67 +1135,44 @@ void translateMessageForChannel(const ChannelPtr &channel,
         return;
     }
 
-    const auto targetLanguage = normalizedTranslationTargetLanguage(
-        getSettings()->messageTranslationTargetLanguage.getValue());
-    const auto targetLanguageName = translationLanguageName(targetLanguage);
-
     requestTextTranslation(
         requestText.text, targetLanguage, caller,
-        [channel, message, targetLanguage, targetLanguageName, showErrors,
-         skipSameLanguage,
+        [channel, message, targetLanguage, showErrors, skipSameLanguage,
          placeholderEmotes = requestText.placeholderEmotes](
             const TranslationResult &translation) {
-            if (skipSameLanguage &&
-                !shouldApplyAutomaticTranslation(message, translation,
-                                                 targetLanguage,
-                                                 placeholderEmotes))
+            if (!applyTranslation(channel, message, translation, targetLanguage,
+                                  placeholderEmotes, skipSameLanguage) &&
+                showErrors)
             {
-                return;
+                addTranslationFailedMessage(channel);
             }
-
-            auto translated = makeTranslatedMessage(
-                message, translation, targetLanguage, targetLanguageName,
-                channel.get(), placeholderEmotes);
-            if (translated == nullptr)
-            {
-                if (showErrors)
-                {
-                    addTranslationFailedMessage(channel);
-                }
-                return;
-            }
-
-            channel->replaceMessage(message, translated);
         },
-        [channel, showErrors](const QString &) {
+        [channel, message, targetLanguage, showErrors](const QString &) {
             if (showErrors)
             {
                 addTranslationFailedMessage(channel);
                 return;
             }
 
-            static QHash<QString, qint64> lastErrors;
-            const auto key = autoTranslationChannelKey(channel);
-            const auto now = QDateTime::currentSecsSinceEpoch();
-            const auto previous = lastErrors.constFind(key);
-            if (previous != lastErrors.cend() && now - *previous < 60)
-            {
-                return;
-            }
-            if (lastErrors.size() >= 256)
-            {
-                lastErrors.erase(lastErrors.begin());
-            }
-            lastErrors.insert(key, now);
-            addTranslationFailedMessage(channel);
+            message->translationLanguage = targetLanguage;
+            reportAutoTranslationFailure(channel);
         },
         std::move(onFinished));
 }
 
+enum class TranslationPriority : std::uint8_t {
+    OnScreen,
+    New,
+    Loaded,
+};
+
 struct WaitingTranslation {
     std::weak_ptr<Channel> channel;
-    MessagePtr message;
+    std::weak_ptr<const Message> message;
+    QString channelKey;
     QString requestKey;
+    QString language;
+    TranslationPriority priority;
 };
 
 std::deque<WaitingTranslation> &waitingAutoTranslations()
@@ -1140,49 +1181,241 @@ std::deque<WaitingTranslation> &waitingAutoTranslations()
     return waiting;
 }
 
+/// When a chat can try again after its translations failed
+QHash<QString, qint64> &autoTranslationRetryTimes()
+{
+    static QHash<QString, qint64> times;
+    return times;
+}
+
+void removeWaitingTranslations(
+    const std::function<bool(const WaitingTranslation &)> &predicate)
+{
+    std::erase_if(waitingAutoTranslations(), [&](const auto &item) {
+        if (!predicate(item))
+        {
+            return false;
+        }
+        autoTranslationInFlightRequests().remove(item.requestKey);
+        return true;
+    });
+}
+
+void queueAutoTranslation(const ChannelPtr &channel, const MessagePtr &message,
+                          const QString &language, TranslationPriority priority)
+{
+    const auto channelKey = autoTranslationChannelKey(channel);
+    if (autoTranslationRetryTimes().value(channelKey) >
+        QDateTime::currentSecsSinceEpoch())
+    {
+        return;
+    }
+
+    const auto requestKey =
+        autoTranslationRequestKey(channel, message) % u':' % language;
+    auto &requests = autoTranslationInFlightRequests();
+    auto &waiting = waitingAutoTranslations();
+    if (requests.contains(requestKey))
+    {
+        if (priority == TranslationPriority::OnScreen)
+        {
+            const auto it = std::ranges::find(waiting, requestKey,
+                                              &WaitingTranslation::requestKey);
+            if (it != waiting.end())
+            {
+                it->priority = priority;
+            }
+        }
+        return;
+    }
+    requests.insert(requestKey);
+    waiting.push_back(
+        {channel, message, channelKey, requestKey, language, priority});
+}
+
+void startAutoTranslations();
+
+void finishAutoTranslations(const QString &channelKey,
+                            const QStringList &requestKeys)
+{
+    for (const auto &key : requestKeys)
+    {
+        autoTranslationInFlightRequests().remove(key);
+    }
+    auto &counts = autoTranslationInFlightByChannel();
+    if (--counts[channelKey] <= 0)
+    {
+        counts.remove(channelKey);
+    }
+    QTimer::singleShot(0, qApp, startAutoTranslations);
+}
+
+void translateBatch(const ChannelPtr &channel, const QString &language,
+                    const std::vector<WaitingTranslation> &items)
+{
+    struct Part {
+        MessagePtr message;
+        QHash<QString, EmotePtr> placeholderEmotes;
+    };
+    std::vector<Part> parts;
+    std::vector<QString> texts;
+    QStringList requestKeys;
+    for (const auto &item : items)
+    {
+        requestKeys.append(item.requestKey);
+        const auto message = item.message.lock();
+        if (!message)
+        {
+            continue;
+        }
+        const auto source = originalMessageForTranslation(message);
+        const auto request = prepareTranslationRequestText(
+            source, emotesFromOriginalMessage(source));
+        if (onlyEmotes(request))
+        {
+            message->translationLanguage = language;
+            continue;
+        }
+        parts.push_back({message, request.placeholderEmotes});
+        texts.push_back(request.text);
+    }
+
+    const auto channelKey = autoTranslationChannelKey(channel);
+    if (texts.empty())
+    {
+        finishAutoTranslations(channelKey, requestKeys);
+        return;
+    }
+    requestTextTranslations(
+        texts, language,
+        [channel, language, channelKey, requestKeys,
+         parts = std::move(parts)](const auto &results) {
+            if (results.empty())
+            {
+                autoTranslationRetryTimes()[channelKey] =
+                    QDateTime::currentSecsSinceEpoch() +
+                    TRANSLATION_RETRY_SECONDS;
+                removeWaitingTranslations([&](const auto &item) {
+                    return item.channelKey == channelKey;
+                });
+                reportAutoTranslationFailure(channel);
+            }
+            else if (getSettings()->translatesChat(*channel) &&
+                     getSettings()->autoTranslateLanguage(
+                         channel->getName()) == language)
+            {
+                for (size_t i = 0; i < parts.size(); i++)
+                {
+                    const auto &[message, placeholderEmotes] = parts[i];
+                    message->translationLanguage = language;
+                    if (results[i])
+                    {
+                        applyTranslation(channel, message, *results[i],
+                                         language, placeholderEmotes, true);
+                    }
+                }
+            }
+            finishAutoTranslations(channelKey, requestKeys);
+        });
+}
+
 void startAutoTranslations()
 {
     auto &waiting = waitingAutoTranslations();
     auto &running = autoTranslationInFlightByChannel();
-    int total = 0;
-    for (const auto count : std::as_const(running))
-    {
-        total += count;
-    }
+    removeWaitingTranslations([](const auto &item) {
+        const auto channel = item.channel.lock();
+        const auto message = item.message.lock();
+        return !channel || !message ||
+               message->translationLanguage == item.language ||
+               !getSettings()->translatesChat(*channel) ||
+               getSettings()->autoTranslateLanguage(channel->getName()) !=
+                   item.language;
+    });
 
-    for (auto it = waiting.begin();
-         it != waiting.end() && total < MAX_AUTO_TRANSLATIONS_IN_FLIGHT;)
+    const bool canBatch = canTranslateInBatches();
+    while (!waiting.empty())
     {
-        const auto channel = it->channel.lock();
-        if (!channel || !getSettings()->translatesChat(*channel))
+        int total = 0;
+        for (const auto count : std::as_const(running))
         {
-            autoTranslationInFlightRequests().remove(it->requestKey);
-            it = waiting.erase(it);
+            total += count;
+        }
+        if (total >= MAX_AUTO_TRANSLATIONS_IN_FLIGHT)
+        {
+            return;
+        }
+
+        // what's on screen first, then in the order they were added
+        const auto limit = canBatch
+                               ? MAX_TRANSLATION_BATCHES_PER_CHANNEL
+                               : MAX_AUTO_TRANSLATIONS_IN_FLIGHT_PER_CHANNEL;
+        auto first = waiting.end();
+        for (auto it = waiting.begin(); it != waiting.end(); ++it)
+        {
+            if (running.value(it->channelKey) < limit &&
+                (first == waiting.end() || it->priority < first->priority))
+            {
+                first = it;
+            }
+        }
+        if (first == waiting.end())
+        {
+            return;
+        }
+
+        const auto channel = first->channel.lock();
+        const auto channelKey = first->channelKey;
+        const auto language = first->language;
+        if (!channel)
+        {
+            autoTranslationInFlightRequests().remove(first->requestKey);
+            waiting.erase(first);
             continue;
         }
-        const auto channelKey = autoTranslationChannelKey(channel);
-        if (running.value(channelKey) >=
-            MAX_AUTO_TRANSLATIONS_IN_FLIGHT_PER_CHANNEL)
-        {
-            ++it;
-            continue;
-        }
-
-        const auto item = std::move(*it);
-        it = waiting.erase(it);
         running[channelKey]++;
-        total++;
-        translateMessageForChannel(
-            channel, item.message, nullptr, false, true,
-            [channelKey, requestKey = item.requestKey] {
-                autoTranslationInFlightRequests().remove(requestKey);
-                auto &counts = autoTranslationInFlightByChannel();
-                if (--counts[channelKey] <= 0)
-                {
-                    counts.remove(channelKey);
-                }
-                QTimer::singleShot(0, qApp, startAutoTranslations);
-            });
+
+        if (!canBatch || language == u"morse")
+        {
+            const auto item = *first;
+            waiting.erase(first);
+            const auto message = item.message.lock();
+            if (!message)
+            {
+                finishAutoTranslations(channelKey, {item.requestKey});
+                continue;
+            }
+            translateMessageForChannel(
+                channel, message, nullptr, false, true,
+                [channelKey, requestKey = item.requestKey] {
+                    finishAutoTranslations(channelKey, {requestKey});
+                });
+            continue;
+        }
+
+        std::vector<WaitingTranslation> batch;
+        qsizetype length = 0;
+        // not mixed, so what's on screen doesn't wait for the rest
+        const auto priority = first->priority;
+        for (auto it = waiting.begin();
+             it != waiting.end() &&
+             batch.size() < MAX_TRANSLATION_BATCH_MESSAGES &&
+             length < MAX_TRANSLATION_BATCH_LENGTH;)
+        {
+            if (it->priority != priority || it->channelKey != channelKey ||
+                it->language != language)
+            {
+                ++it;
+                continue;
+            }
+            if (const auto message = it->message.lock())
+            {
+                length += message->messageText.size();
+            }
+            batch.push_back(std::move(*it));
+            it = waiting.erase(it);
+        }
+        translateBatch(channel, language, batch);
     }
 }
 
@@ -1704,6 +1937,21 @@ ChannelView::ChannelView(InternalCtor /*tag*/, QWidget *parent, Split *split,
     this->clickTimer_.setInterval(500);
 
     this->scrollTimer_.setInterval(20);
+    this->translateTimer_.setSingleShot(true);
+    QObject::connect(&this->translateTimer_, &QTimer::timeout, this,
+                     &ChannelView::translateLoadedMessages);
+    const auto translate = [this] {
+        this->queueTranslateLoaded();
+    };
+    this->signalHolder_.managedConnect(
+        getSettings()->autoTranslateChannels.delayedItemsChanged, translate);
+    this->signalHolder_.managedConnect(
+        getSettings()->autoTranslateLanguageChanged, translate);
+    getSettings()->messageTranslationTargetLanguage.connect(
+        translate, this->signalHolder_, false);
+    getSettings()->translationProvider.connect(translate, this->signalHolder_,
+                                               false);
+
     QObject::connect(&this->scrollTimer_, &QTimer::timeout, this, [this] {
         this->scrollUpdateRequested();
     });
@@ -1961,6 +2209,7 @@ void ChannelView::initializeScrollbar()
     // We can safely ignore the scroll bar's signal connection since the scroll bar will
     // always be destroyed before the ChannelView
     std::ignore = this->scrollBar_->getCurrentValueChanged().connect([this] {
+        this->queueTranslateLoaded();
         if (this->isVisible())
         {
             this->performLayout(true);
@@ -2593,6 +2842,7 @@ void ChannelView::showEvent(QShowEvent * /*event*/)
     }
 
     this->materializeMessageLayouts();
+    this->queueTranslateLoaded();
 
     if (transitions::smoothAnimationsEnabled() &&
         getTheme()->customization.hasWallpaper() && !this->isOverlay_ &&
@@ -3833,7 +4083,9 @@ void ChannelView::setChannel(const ChannelPtr &underlyingChannel,
     this->proxyConnections_.managedConnect(this->channel_->filledInMessages,
                                            [this](const auto &) {
                                                this->messagesUpdated();
+                                               this->queueTranslateLoaded();
                                            });
+    this->queueTranslateLoaded();
 
     this->updateID();
 
@@ -5380,6 +5632,7 @@ void ChannelView::loadOlderMessages()
 void ChannelView::messageAddedAtStart(std::vector<MessagePtr> &messages)
 {
     this->emptyHistoryLoads_ = 0;
+    this->queueTranslateLoaded();
     if (!this->messageLayoutsMaterialized_)
     {
         const auto retained = this->channel_->countMessages();
@@ -8156,36 +8409,112 @@ void ChannelView::maybeAutoTranslateMessage(const MessagePtr &message)
 
     auto channel = this->inferChannel(*message, InferChannel::UnderlyingOnly);
     if (!isAutoTranslatableChannel(channel) ||
-        !getSettings()->isAutoTranslateChannel(channel->getName()) ||
-        !isAutoTranslatableMessage(message))
+        !getSettings()->isAutoTranslateChannel(channel->getName()))
     {
         return;
     }
-
-    const auto requestKey = autoTranslationRequestKey(channel, message);
-    auto &requests = autoTranslationInFlightRequests();
-    if (requests.contains(requestKey))
+    const auto language =
+        getSettings()->autoTranslateLanguage(channel->getName());
+    if (!isAutoTranslatableMessage(message, language))
     {
         return;
     }
-    requests.insert(requestKey);
+    queueAutoTranslation(channel, message, language, TranslationPriority::New);
 
-    auto &waiting = waitingAutoTranslations();
-    waiting.push_back({channel, message, requestKey});
-    // a busy chat loses its oldest ones, they've scrolled away by then
-    const auto key = autoTranslationChannelKey(channel);
-    const auto isSame = [&key](const WaitingTranslation &item) {
-        const auto other = item.channel.lock();
-        return other && autoTranslationChannelKey(other) == key;
-    };
-    if (std::ranges::count_if(waiting, isSame) >
-        MAX_AUTO_TRANSLATIONS_WAITING_PER_CHANNEL)
+    if (!canTranslateInBatches())
     {
-        const auto oldest = std::ranges::find_if(waiting, isSame);
-        requests.remove(oldest->requestKey);
-        waiting.erase(oldest);
+        // a busy chat loses its oldest ones, they've scrolled away by then
+        auto &waiting = waitingAutoTranslations();
+        const auto key = autoTranslationChannelKey(channel);
+        const auto isNew = [&key](const WaitingTranslation &item) {
+            return item.channelKey == key &&
+                   item.priority == TranslationPriority::New;
+        };
+        if (std::ranges::count_if(waiting, isNew) >
+            MAX_AUTO_TRANSLATIONS_WAITING_PER_CHANNEL)
+        {
+            const auto oldest = std::ranges::find_if(waiting, isNew);
+            autoTranslationInFlightRequests().remove(oldest->requestKey);
+            waiting.erase(oldest);
+        }
     }
     startAutoTranslations();
+}
+
+void ChannelView::queueTranslateLoaded()
+{
+    if (!this->translateTimer_.isActive() ||
+        this->translateTimer_.remainingTime() > 150)
+    {
+        this->translateTimer_.start(150);
+    }
+}
+
+void ChannelView::translateLoadedMessages()
+{
+    if (this->context_ != Context::None || this->split_ == nullptr ||
+        !this->isVisible() || !this->channel_ ||
+        getSettings()->autoTranslateChannels.raw().empty())
+    {
+        return;
+    }
+
+    // most chats only have one channel in them
+    ChannelPtr lastChannel;
+    QString lastLanguage;
+    bool found = false;
+    const auto queue = [&](const MessagePtr &message,
+                           TranslationPriority priority) {
+        if (!message)
+        {
+            return;
+        }
+        auto channel =
+            this->inferChannel(*message, InferChannel::UnderlyingOnly);
+        if (channel != lastChannel)
+        {
+            lastChannel = channel;
+            lastLanguage =
+                isAutoTranslatableChannel(channel) &&
+                        getSettings()->isAutoTranslateChannel(
+                            channel->getName())
+                    ? getSettings()->autoTranslateLanguage(channel->getName())
+                    : QString{};
+        }
+        if (!lastLanguage.isEmpty() &&
+            isAutoTranslatableMessage(message, lastLanguage))
+        {
+            found = true;
+            queueAutoTranslation(channel, message, lastLanguage, priority);
+        }
+    };
+
+    const auto layouts = this->messages_.getSnapshot();
+    const auto first = static_cast<size_t>(
+        std::max(0.0, this->scrollBar_->getRelativeCurrentValue()));
+    auto height = 0;
+    for (auto i = first; i < layouts.size() && height <= this->height(); i++)
+    {
+        queue(layouts[i]->getMessagePtr(), TranslationPriority::OnScreen);
+        height += std::max(1, static_cast<int>(layouts[i]->getHeight()));
+    }
+    // the others cost money or take too long one by one, so those only get
+    // translated once they're on screen
+    if (canTranslateInBatches())
+    {
+        const auto loaded = this->channel_->getMessageSnapshot();
+        for (auto it = loaded.rbegin(); it != loaded.rend(); ++it)
+        {
+            queue(*it, TranslationPriority::Loaded);
+        }
+    }
+
+    if (found)
+    {
+        startAutoTranslations();
+        // tries what failed again
+        this->translateTimer_.start((TRANSLATION_RETRY_SECONDS + 2) * 1000);
+    }
 }
 
 void ChannelView::addTwitchLinkContextMenuItems(

@@ -1092,6 +1092,8 @@ set(SOURCE_FILES
         widgets/helper/ChannelCategoryPicker.hpp
         widgets/helper/ChannelView.cpp
         widgets/helper/ChannelView.hpp
+        widgets/helper/TranslateChatMenu.cpp
+        widgets/helper/TranslateChatMenu.hpp
         widgets/helper/ChatInputAnimator.cpp
         widgets/helper/ChatInputAnimator.hpp
         widgets/helper/CmdDeleteKeyFilter.cpp

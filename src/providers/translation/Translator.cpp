@@ -379,6 +379,48 @@ void executeGoogleBuiltInRequest(
     std::move(request).execute();
 }
 
+void executeBatchRequest(
+    TranslationProvider provider, const std::vector<QString> &texts,
+    const QString &target, qsizetype clientIndex,
+    const std::function<void(std::vector<std::optional<TranslationResult>>)>
+        &onDone)
+{
+    const auto built = translation::detail::makeBatchRequest(
+        provider, texts, target, clientIndex);
+    const auto failed = [provider, texts, target, clientIndex, onDone] {
+        if (provider == TranslationProvider::GoogleBuiltIn &&
+            clientIndex + 1 < googleBuiltInClientIds().size())
+        {
+            executeBatchRequest(provider, texts, target, clientIndex + 1,
+                                onDone);
+            return;
+        }
+        onDone({});
+    };
+    NetworkRequest(built.url, NetworkRequestType::Post)
+        .timeout(8000)
+        .maximumResponseSize(MAX_TRANSLATION_RESPONSE_BYTES)
+        .followRedirects(false)
+        .hideRequestBody()
+        .header(QNetworkRequest::ContentTypeHeader, built.contentType)
+        .payload(built.body)
+        .onSuccess([provider, count = texts.size(), onDone,
+                    failed](const NetworkResult &result) {
+            auto results = translation::detail::parseBatchResponse(
+                provider, result.getData(), count);
+            if (results.empty())
+            {
+                failed();
+                return;
+            }
+            onDone(std::move(results));
+        })
+        .onError([failed](const NetworkResult &) {
+            failed();
+        })
+        .execute();
+}
+
 void executeProviderRequest(
     TranslationProvider provider, const QString &text, const QString &target,
     const QString &credential,
@@ -724,6 +766,19 @@ const std::vector<TranslationLanguage> &supportedTranslationLanguages()
     return languages;
 }
 
+const std::vector<QString> &commonTranslationLanguages()
+{
+    static const std::vector<QString> codes{
+        QStringLiteral("en"), QStringLiteral("morse"), QStringLiteral("es"),
+        QStringLiteral("pt"), QStringLiteral("fr"),    QStringLiteral("de"),
+        QStringLiteral("it"), QStringLiteral("nl"),    QStringLiteral("pl"),
+        QStringLiteral("tr"), QStringLiteral("ru"),    QStringLiteral("ja"),
+        QStringLiteral("ko"), QStringLiteral("zh-cn"), QStringLiteral("zh-tw"),
+        QStringLiteral("ar"),
+    };
+    return codes;
+}
+
 QString translationLanguageCodeFromInput(QString language)
 {
     const auto normalized = normalizedLanguageCode(language);
@@ -1012,6 +1067,44 @@ void requestTextTranslation(const QString &text, const QString &targetLanguage,
                                    connection, callerGuard.data(),
                                    sourceWasMorse, std::move(onSuccess),
                                    std::move(onError), std::move(onFinished));
+        });
+}
+
+bool canTranslateInBatches()
+{
+    const auto id =
+        getSettings()->translationProvider.getValue().trimmed().toLower();
+    return id == translationProviderId(TranslationProvider::GoogleBuiltIn) ||
+           id == translationProviderId(TranslationProvider::MicrosoftFree);
+}
+
+void requestTextTranslations(const std::vector<QString> &texts,
+                             const QString &targetLanguage,
+                             TranslationBatchCallback onDone)
+{
+    const auto provider = translationProviderFromId(
+        getSettings()->translationProvider.getValue().trimmed().toLower());
+    std::vector<QString> sent;
+    std::vector<bool> morse;
+    for (const auto &text : texts)
+    {
+        const auto trimmed = trimTextForTranslation(text);
+        const auto decoded = decodeMorseText(trimmed);
+        sent.push_back(decoded.value_or(trimmed));
+        morse.push_back(decoded.has_value());
+    }
+    executeBatchRequest(
+        provider, sent, normalizedTranslationTargetLanguage(targetLanguage), 0,
+        [morse, onDone = std::move(onDone)](
+            std::vector<std::optional<TranslationResult>> results) {
+            for (size_t i = 0; i < results.size(); i++)
+            {
+                if (morse[i] && results[i])
+                {
+                    results[i]->detectedLanguage = QStringLiteral("morse");
+                }
+            }
+            onDone(std::move(results));
         });
 }
 

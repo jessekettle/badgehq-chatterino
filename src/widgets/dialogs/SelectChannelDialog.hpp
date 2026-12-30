@@ -81,6 +81,7 @@ private:
         QLineEdit *channelName;
         QCheckBox *channelAnonymous;
         QCheckBox *channelTranslate;
+        QComboBox *translateLanguage;
 
         detail::AutoCheckedRadioButton *whispers;
         QLabel *whispersLabel;
@@ -122,6 +123,7 @@ private:
     bool hasSelectedChannel_ = false;
 
     void ok();
+    void selectTranslationLanguage(const QString &channelName);
     friend class EventFilter;
 
     void addShortcuts() override;
