@@ -55,7 +55,11 @@ void showBadgeHQNews(QWidget *parent)
     layout->setSpacing(9);
     window->getLayoutContainer()->setLayout(layout);
 
-    layout->addWidget(new Label(window, "BadgeHQ Chatterino Changelog",
+    // nothing changed yet in the first one
+    const bool first = Version::instance().appVersion() == "1.0.0";
+    layout->addWidget(new Label(window,
+                                first ? "What's in BadgeHQ Chatterino"
+                                      : "BadgeHQ Chatterino Changelog",
                                 FontStyle::UiMediumBold));
     layout->addWidget(
         new Label(window, u"Version "_s + Version::instance().appVersion()));

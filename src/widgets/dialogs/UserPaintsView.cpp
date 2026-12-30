@@ -22,10 +22,42 @@ namespace chatterino {
 
 using namespace Qt::Literals::StringLiterals;
 
+QPixmap paintedName(const QString &name, const Paint *paint, const QFont &font,
+                    const QColor &plain, QSize size, qreal dpr)
+{
+    // room for the shadow
+    constexpr int LEFT = 3;
+    const QFontMetrics metrics(font);
+    const auto text =
+        metrics.elidedText(name, Qt::ElideRight, size.width() - LEFT);
+    QPixmap picture((QSizeF(size) * dpr).toSize());
+    picture.setDevicePixelRatio(dpr);
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    const auto top = (size.height() - metrics.height()) / 2.0;
+    if (paint == nullptr)
+    {
+        painter.setFont(font);
+        painter.setPen(plain);
+        painter.drawText(QPointF(LEFT, top + metrics.ascent()), text);
+        return picture;
+    }
+    // with its shadow, like in chat
+    const auto margins = paint->getShadowMargins(1);
+    const QSizeF whole(
+        metrics.horizontalAdvance(text) + margins.left() + margins.right() + 1,
+        metrics.height() + margins.top() + margins.bottom());
+    painter.drawPixmap(
+        QPointF(LEFT - margins.left(), top - margins.top()),
+        paint->getPixmap(text, font, plain, whole, 1, static_cast<float>(dpr),
+                         margins, false));
+    return picture;
+}
+
 class UserPaintsList final : public QWidget
 {
 public:
-    struct Pill {
+    struct Row {
         std::shared_ptr<Paint> paint;
         bool worn = false;
         QRect rect;
@@ -36,7 +68,7 @@ public:
     struct Group {
         QString title;
         QString logo;
-        std::vector<Pill> pills;
+        std::vector<Row> rows;
         int top = 0;
     };
 
@@ -54,16 +86,15 @@ public:
         this->update();
     }
 
-    void setStyle(float scale, const QColor &text, bool light)
+    void setStyle(float scale, const QColor &text)
     {
         this->scale_ = scale;
         this->text_ = text;
-        this->light_ = light;
         for (auto &group : this->groups_)
         {
-            for (auto &pill : group.pills)
+            for (auto &row : group.rows)
             {
-                pill.name = {};
+                row.name = {};
             }
         }
         this->relayout();
@@ -76,11 +107,11 @@ public:
         QRegion region;
         for (const auto &group : this->groups_)
         {
-            for (const auto &pill : group.pills)
+            for (const auto &row : group.rows)
             {
-                if (pill.rect.intersects(view) && pill.paint->animated())
+                if (row.rect.intersects(view) && row.paint->animated())
                 {
-                    region += pill.rect;
+                    region += row.rect;
                 }
             }
         }
@@ -99,13 +130,13 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
-        const auto margin = this->px(10);
+        const auto margin = this->px(6);
         auto soft = this->text_;
         soft.setAlphaF(0.72F);
 
         if (this->groups_.empty())
         {
-            painter.setFont(this->textFont(13, false));
+            painter.setFont(this->textFont(false));
             painter.setPen(soft);
             painter.drawText(QRect(margin, 0, this->width() - (2 * margin),
                                    this->px(40)),
@@ -121,31 +152,30 @@ protected:
             {
                 this->paintTitle(painter, group, title, soft);
             }
-            for (auto &pill : group.pills)
+            for (auto &row : group.rows)
             {
-                if (event->region().intersects(pill.rect))
+                if (event->region().intersects(row.rect))
                 {
-                    this->paintPill(painter, pill);
+                    this->paintRow(painter, row);
                 }
             }
         }
     }
 
 private:
-    static constexpr int TITLE_HEIGHT = 36;
-    static constexpr int PILL_HEIGHT = 30;
-    static constexpr int GAP = 6;
+    static constexpr int TITLE_HEIGHT = 22;
+    static constexpr int ROW_HEIGHT = 18;
 
     int px(double size) const
     {
         return std::max(1, qRound(size * this->scale_));
     }
 
-    QFont textFont(int pixels, bool bold) const
+    QFont textFont(bool bold) const
     {
         auto font =
             getApp()->getFonts()->getFont(FontStyle::UiMedium, this->scale_);
-        font.setPixelSize(this->px(pixels));
+        font.setPixelSize(this->px(13));
         font.setBold(bold);
         return font;
     }
@@ -153,105 +183,84 @@ private:
     void paintTitle(QPainter &painter, const Group &group, const QRect &rect,
                     const QColor &soft)
     {
-        const auto size = this->px(18);
+        const auto size = this->px(14);
         const QPixmap logo(u":/badgehq/sources/%1.png"_s.arg(group.logo));
         const QRect place(rect.left(), rect.center().y() - (size / 2), size,
                           size);
         painter.drawPixmap(place, logo);
 
-        const auto titleFont = this->textFont(15, true);
-        auto left = place.right() + this->px(8);
+        const auto titleFont = this->textFont(true);
+        auto left = place.right() + this->px(5);
         painter.setFont(titleFont);
         painter.setPen(this->text_);
         painter.drawText(rect.adjusted(left - rect.left(), 0, 0, 0),
                          Qt::AlignLeft | Qt::AlignVCenter, group.title);
         left += QFontMetrics(titleFont).horizontalAdvance(group.title) +
-                this->px(8);
-        painter.setFont(this->textFont(13, false));
+                this->px(5);
+        painter.setFont(this->textFont(false));
         painter.setPen(soft);
         painter.drawText(rect.adjusted(left - rect.left(), 0, 0, 0),
                          Qt::AlignLeft | Qt::AlignVCenter,
                          QLocale().toString(
-                             static_cast<qlonglong>(group.pills.size())));
+                             static_cast<qlonglong>(group.rows.size())));
     }
 
-    void paintPill(QPainter &painter, Pill &pill)
+    void paintRow(QPainter &painter, Row &row)
     {
-        const QRectF box = QRectF(pill.rect).adjusted(1, 1, -1, -1);
-        // paints are made for dark chats
-        painter.setPen(QPen(pill.worn      ? QColor(0xa9, 0x70, 0xff)
-                            : this->light_ ? QColor(0, 0, 0, 60)
-                                           : QColor(244, 242, 255, 31),
-                            pill.worn ? this->px(2) : 1));
-        painter.setBrush(QColor(9, 8, 13, this->light_ ? 225 : 158));
-        painter.drawRoundedRect(box, box.height() / 2, box.height() / 2);
-
-        const auto inner =
-            pill.rect.adjusted(this->px(12), 0, -this->px(12), 0);
         const auto dpr = this->devicePixelRatioF();
-        if (!pill.name.isNull() && pill.name.devicePixelRatio() == dpr)
+        if (row.name.isNull() || row.name.devicePixelRatio() != dpr)
         {
-            painter.drawPixmap(inner.topLeft(), pill.name);
-            return;
+            auto text = row.paint->getName();
+            if (row.worn)
+            {
+                text += u" (worn)"_s;
+            }
+            row.name = paintedName(text, row.paint.get(), this->textFont(true),
+                                   this->text_, row.rect.size(), dpr);
         }
-
-        const auto font = this->textFont(13, true);
-        const QFontMetrics metrics(font);
-        const auto text = metrics.elidedText(pill.paint->getName(),
-                                             Qt::ElideRight, inner.width());
-        QPixmap name((QSizeF(inner.size()) * dpr).toSize());
-        name.setDevicePixelRatio(dpr);
-        name.fill(Qt::transparent);
+        painter.drawPixmap(row.rect.topLeft(), row.name);
+        if (!row.paint->loaded() || row.paint->animated())
         {
-            const QRectF area(0, (inner.height() - metrics.height()) / 2.0,
-                              metrics.horizontalAdvance(text),
-                              metrics.height());
-            QPainter inside(&name);
-            inside.setFont(font);
-            QPen pen;
-            pen.setBrush(
-                pill.paint->asBrush(QColor(0xef, 0xed, 0xf5), area));
-            inside.setPen(pen);
-            inside.drawText(QPointF(0, area.top() + metrics.ascent()), text);
-        }
-        painter.drawPixmap(inner.topLeft(), name);
-        if (pill.paint->loaded() && !pill.paint->animated())
-        {
-            pill.name = name;
+            row.name = {};
         }
     }
 
     void relayout()
     {
-        const auto margin = this->px(10);
-        const auto gap = this->px(GAP);
-        const auto tall = this->px(PILL_HEIGHT);
-        const auto widest = std::max(tall, this->width() - (2 * margin));
-        const QFontMetrics metrics(this->textFont(13, true));
+        const auto margin = this->px(6);
+        const auto tall = this->px(ROW_HEIGHT);
+        const auto width = std::max(tall, this->width() - (2 * margin));
+        const int columns = std::max(1, width / this->px(150));
+        const auto wide = width / columns;
         int y = 0;
         for (auto &group : this->groups_)
         {
             group.top = y;
             y += this->px(TITLE_HEIGHT);
-            int x = margin;
-            for (auto &pill : group.pills)
+            // the worn one gets a line of its own
+            const bool worn = !group.rows.empty() && group.rows.front().worn;
+            if (worn)
             {
-                const auto wide = std::min(
-                    widest, metrics.horizontalAdvance(pill.paint->getName()) +
-                                this->px(26));
-                if (x > margin && x + wide > margin + widest)
-                {
-                    x = margin;
-                    y += tall + gap;
-                }
-                if (wide != pill.rect.width())
-                {
-                    pill.name = {};
-                }
-                pill.rect = QRect(x, y, wide, tall);
-                x += wide + gap;
+                auto &row = group.rows.front();
+                row.rect = QRect(margin, y, width, tall);
+                row.name = {};
+                y += tall;
             }
-            y += tall + this->px(10);
+            for (size_t i = worn ? 1 : 0; i < group.rows.size(); i++)
+            {
+                auto &row = group.rows[i];
+                const auto at = static_cast<int>(i) - (worn ? 1 : 0);
+                const QRect rect(margin + ((at % columns) * wide),
+                                 y + ((at / columns) * tall),
+                                 wide - this->px(6), tall);
+                if (rect.size() != row.rect.size())
+                {
+                    row.name = {};
+                }
+                row.rect = rect;
+            }
+            const auto count = static_cast<int>(group.rows.size()) - (worn ? 1 : 0);
+            y += ((count + columns - 1) / columns) * tall + this->px(4);
         }
         if (this->minimumHeight() != y)
         {
@@ -264,8 +273,7 @@ private:
     QString message_;
     QColor text_;
     float scale_ = 1;
-    bool light_ = false;
-};
+    };
 
 UserPaintsView::UserPaintsView(QWidget *parent)
     : QScrollArea(parent)
@@ -340,7 +348,7 @@ void UserPaintsView::build()
             if (auto paint = badgeHQPaint(json);
                 paint && !paint->getName().isEmpty())
             {
-                group.pills.push_back(
+                group.rows.push_back(
                     {.paint = std::move(paint), .worn = isWorn});
             }
         };
@@ -356,7 +364,7 @@ void UserPaintsView::build()
                 push(json, false);
             }
         }
-        if (!group.pills.empty())
+        if (!group.rows.empty())
         {
             groups.push_back(std::move(group));
         }
@@ -401,8 +409,7 @@ void UserPaintsView::refreshStyle(float scale)
     this->viewport()->setAutoFillBackground(!this->seeThrough_);
     this->list_->setPalette(palette);
     this->list_->setAutoFillBackground(!this->seeThrough_);
-    this->list_->setStyle(scale, theme->messages.textColors.regular,
-                          theme->isLightTheme());
+    this->list_->setStyle(scale, theme->messages.textColors.regular);
 }
 
 }  // namespace chatterino

@@ -1188,6 +1188,15 @@ void WindowManager::encodeTab(SplitContainer *tab, bool isSelected,
                    tab->getTab()->getCustomTabColor().name(QColor::HexArgb));
     }
 
+    if (!tab->getTab()->namePaint().isEmpty())
+    {
+        obj.insert("namePaint", tab->getTab()->namePaint());
+    }
+    else if (tab->getTab()->nameColor().isValid())
+    {
+        obj.insert("nameColor", tab->getTab()->nameColor().name());
+    }
+
     if (!tab->getTab()->groupId().isEmpty())
     {
         obj.insert("groupId", tab->getTab()->groupId());
@@ -1501,6 +1510,8 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
                     page->getTab()->setCustomTabColor(color);
                 }
             }
+            page->getTab()->setNameStyle(tab.namePaint_,
+                                         QColor(tab.nameColor_));
 
             // selected
             if (tab.selected_)

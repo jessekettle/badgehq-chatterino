@@ -24,6 +24,7 @@
 #include "util/Helpers.hpp"
 #include "widgets/dialogs/ColorPickerDialog.hpp"
 #include "widgets/dialogs/MoltorinoDialogTheme.hpp"
+#include "widgets/dialogs/PaintPicker.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/Notebook.hpp"
@@ -512,6 +513,44 @@ NotebookTab::NotebookTab(Notebook *notebook, Role role)
                              this->hasCustomTabColor());
                      });
 
+    auto *nameColorMenu = this->menu_.addMenu("Name Color");
+    nameColorMenu->addAction("Choose Paint...", this, [this] {
+        auto *picker = new PaintPicker(
+            this->namePaint_,
+            [tab = QPointer(this)](const QString &paintID) {
+                if (tab)
+                {
+                    tab->setNameStyle(paintID, {});
+                }
+            },
+            this->window());
+        picker->show();
+    });
+    nameColorMenu->addAction("Custom Color...", this, [this] {
+        auto *dialog = new ColorPickerDialog(this->nameColor_.isValid()
+                                                 ? this->nameColor_
+                                                 : QColor(169, 112, 255),
+                                             this);
+        QObject::connect(dialog, &ColorPickerDialog::colorConfirmed, this,
+                         [this](const QColor &color) {
+                             if (color.isValid())
+                             {
+                                 this->setNameStyle({}, color);
+                             }
+                         });
+        dialog->show();
+    });
+    auto *resetNameAction =
+        nameColorMenu->addAction("Reset to Default", this, [this] {
+            this->setNameStyle({}, {});
+        });
+    QObject::connect(nameColorMenu, &QMenu::aboutToShow, this,
+                     [this, resetNameAction] {
+                         resetNameAction->setEnabled(
+                             !this->namePaint_.isEmpty() ||
+                             this->nameColor_.isValid());
+                     });
+
     this->menu_.addSeparator();
 
     this->notebook_->addNotebookActionsToMenu(&this->menu_, false);
@@ -918,6 +957,39 @@ bool NotebookTab::hasCustomTabColor() const
 const QColor &NotebookTab::getCustomTabColor() const
 {
     return this->customTabColor_;
+}
+
+void NotebookTab::setNameStyle(const QString &paintID, const QColor &color)
+{
+    const auto paint = SeventvPaints::isValidPaintID(paintID)
+                           ? SeventvPaints::normalizePaintID(paintID)
+                           : QString();
+    const auto solid = color.isValid() && paint.isEmpty()
+                           ? opaqueTabColor(color)
+                           : QColor();
+    if (this->namePaint_ == paint && this->nameColor_ == solid)
+    {
+        return;
+    }
+    this->namePaint_ = paint;
+    this->nameColor_ = solid;
+    if (!paint.isEmpty())
+    {
+        this->watchPaints();
+        getApp()->getSeventvPaints()->loadPaintsByID({paint});
+    }
+    getApp()->getWindows()->queueSave();
+    this->update();
+}
+
+const QString &NotebookTab::namePaint() const
+{
+    return this->namePaint_;
+}
+
+const QColor &NotebookTab::nameColor() const
+{
+    return this->nameColor_;
 }
 
 void NotebookTab::setDefaultTitle(const QString &title)
@@ -1663,11 +1735,19 @@ QColor NotebookTab::ChannelName::color() const
     return this->kick ? QColor() : chatcolors::get(this->login);
 }
 
-void NotebookTab::setChannelNames(std::vector<ChannelName> names)
+void NotebookTab::watchPaints()
 {
     if (!this->knowsPaints_)
     {
         this->knowsPaints_ = true;
+        this->managedConnections_.managedConnect(
+            getApp()->getSeventvPaints()->paintLoadStatusChanged,
+            [this](const QString &paintID, SeventvPaintLoadStatus) {
+                if (paintID == this->namePaint_)
+                {
+                    this->update();
+                }
+            });
         this->managedConnections_.managedConnect(
             getApp()->getSeventvPaints()->paintChanged,
             [this](const QString &user, bool kick) {
@@ -1682,6 +1762,11 @@ void NotebookTab::setChannelNames(std::vector<ChannelName> names)
                 }
             });
     }
+}
+
+void NotebookTab::setChannelNames(std::vector<ChannelName> names)
+{
+    this->watchPaints();
     if (names != this->channelNames_)
     {
         this->channelNames_ = std::move(names);
@@ -1696,14 +1781,21 @@ bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
     const auto *settings = getSettings();
     const bool usePaints =
         settings->badgehqTabPaints && settings->displaySevenTVPaints;
-    if (this->role_ != Role::Page || this->channelNames_.empty() ||
-        (!usePaints && !settings->badgehqTabColors))
+    const bool picked =
+        !this->namePaint_.isEmpty() || this->nameColor_.isValid();
+    if (this->role_ != Role::Page ||
+        (!picked && (this->channelNames_.empty() ||
+                     (!usePaints && !settings->badgehqTabColors))))
     {
         return false;
     }
 
     auto names = this->channelNames_;
-    if (this->hasCustomTitle())
+    if (picked)
+    {
+        names = {ChannelName{.text = title}};
+    }
+    else if (this->hasCustomTitle())
     {
         // a renamed tab with one channel still belongs to it
         if (names.size() != 1)
@@ -1718,9 +1810,16 @@ bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
     std::vector<QColor> chatColors;
     for (const auto &name : names)
     {
-        found.push_back(!usePaints || name.login.isEmpty()
-                            ? nullptr
-                            : paints->getPaint(name.login, name.kick));
+        if (picked)
+        {
+            found.push_back(paints->getPaintByID(this->namePaint_));
+        }
+        else
+        {
+            found.push_back(!usePaints || name.login.isEmpty()
+                                ? nullptr
+                                : paints->getPaint(name.login, name.kick));
+        }
         if (found.back() && !found.back()->loaded())
         {
             found.back()->ensureLoaded();
@@ -1733,7 +1832,11 @@ bool NotebookTab::drawPaintedTitle(QPainter &painter, const QRect &rect,
         {
             chatColor = name.color();
         }
-        if (chatColor.isValid())
+        if (picked)
+        {
+            chatColor = this->nameColor_;
+        }
+        else if (chatColor.isValid())
         {
             getApp()->getThemes()->normalizeColor(chatColor);
         }

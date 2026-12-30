@@ -115,6 +115,8 @@ struct TabDescriptor {
 
     QString customTitle_;
     QString customTabColor_;
+    QString nameColor_;
+    QString namePaint_;
     QString groupId_;
     int ungroupedIndex_ = -1;
     bool selected_{false};

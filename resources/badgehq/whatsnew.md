@@ -1,26 +1,11 @@
-- Major: Added badges from every source on BadgeHQ to chat.
-- Major: Added BadgeHQ looks to usercards, with the person's backdrop, border, badges and painted name.
-- Major: Added BadgeHQ badges to `/vanity`, and an Order tab that reorders and disables your badges on BadgeHQ.
-- Major: Chats keep loading older messages as you scroll up, as far back as the public logs go. There's a switch for it in the BadgeHQ settings.
-- Major: Changing a filter or highlight updates the messages already in chat, not just new ones.
-- Major: Emotes show up in the chat box as you type. There's a switch for it in the BadgeHQ settings.
-- Minor: Badge sources follow badgehq.xyz, so new ones show up here without an update.
-- Minor: Added Twitch, BadgeHQ and 3rd party badge buttons to usercards.
-- Minor: Added `/card <username>`, a shorter `/usercard`.
-- Minor: Added a setting for usercard size.
-- Minor: Added Betterino badge frames, and unlocked and collector badges on usercards.
-- Minor: The top of a usercard shows all of someone's badges, even ones you turned off in chat. There's a switch for it in the BadgeHQ settings.
-- Minor: Usercards can be resized from any edge or corner.
-- Minor: Usercards now start plain and fade into the person's own look.
-- Minor: Channel names on tabs now show in their 7TV paint, or their chat colour if they don't have one.
-- Minor: Added BadgeHQ and BadgeHQ Light themes.
-- Minor: Added tab and typing animations.
-- Minor: The settings use the same fonts as the BadgeHQ site.
-- Minor: Profile pictures on usercards are round, so frames fit around them.
-- Minor: One user highlight can hold a whole list of people. Paste names or a filter into Add list.
-- Minor: Highlights can be turned off without deleting them, and duplicated with all their settings.
-- Minor: Added a switch that turns every badge on or off.
-- Minor: Added a Paints tab to usercards with every 7TV and JilTV paint the person has.
-- Minor: The Badges tab on usercards now lists Twitch, BadgeHQ and 3rd party badges together.
-- Minor: Added logos to the list of badges in settings.
-- Minor: Added a switch that turns Moltorino off in `/vanity`.
+- Badges from every source on BadgeHQ, and a switch for each one.
+- Usercards with people's backdrop, border, badges and paints from BadgeHQ. `/card` opens someone's.
+- Your BadgeHQ badges in `/vanity`, where you can also reorder them or turn them off.
+- Emotes turn into their picture in the chat box as you type.
+- Older messages load as you scroll up, as far back as the public logs have them.
+- Channel names on tabs show in their 7TV paint or chat colour. Right click a tab to pick your own.
+- Changing a filter or highlight updates the messages already in chat.
+- One user highlight can hold a whole list of people. Highlights can be turned off or duplicated.
+- Dark and light BadgeHQ themes.
+
+Everything from Moltorino is still here. Most of this can be changed in the BadgeHQ settings.

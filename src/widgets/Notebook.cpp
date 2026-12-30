@@ -394,6 +394,7 @@ void Notebook::duplicatePage(QWidget *page)
     {
         tab->setCustomTabColor(sourceTab->getCustomTabColor());
     }
+    tab->setNameStyle(sourceTab->namePaint(), sourceTab->nameColor());
     tab->setAlwaysVisible(sourceTab->isAlwaysVisible());
     tab->copyHighlightStateAndSourcesFrom(sourceTab);
 

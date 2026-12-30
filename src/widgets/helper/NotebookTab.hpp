@@ -54,6 +54,12 @@ public:
     void setCustomTabColor(const QColor &color);
     void resetCustomTabColor();
     bool hasCustomTabColor() const;
+
+    /// Draws the title in a 7TV paint or a colour, whatever channel it is.
+    /// Empty and invalid go back to the channel's own.
+    void setNameStyle(const QString &paintID, const QColor &color);
+    const QString &namePaint() const;
+    const QColor &nameColor() const;
     const QColor &getCustomTabColor() const;
     void setDefaultTitle(const QString &title);
     const QString &getDefaultTitle() const;
@@ -180,6 +186,8 @@ protected:
 private:
     void showRenameDialog();
 
+    void watchPaints();
+
     /// Draws the title with every channel's name in its 7TV paint or chat
     /// colour. False if there's neither.
     bool drawPaintedTitle(QPainter &painter, const QRect &rect,
@@ -239,6 +247,8 @@ private:
 
     QString customTitle_;
     QColor customTabColor_;
+    QString namePaint_;
+    QColor nameColor_;
     QString defaultTitle_;
     std::vector<ChannelName> channelNames_;
     bool knowsPaints_ = false;

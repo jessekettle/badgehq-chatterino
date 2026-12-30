@@ -348,6 +348,9 @@ TabDescriptor TabDescriptor::loadFromJSON(const QJsonObject &tabObj)
         tab.customTabColor_ = colorVal.toString();
     }
 
+    tab.nameColor_ = tabObj.value("nameColor").toString();
+    tab.namePaint_ = tabObj.value("namePaint").toString();
+
     QJsonValue groupVal = tabObj.value("groupId");
     if (groupVal.isString())
     {

@@ -1048,6 +1048,8 @@ set(SOURCE_FILES
         widgets/dialogs/BadgeHQOrderView.hpp
         widgets/dialogs/UserBadgesView.cpp
         widgets/dialogs/UserBadgesView.hpp
+        widgets/dialogs/PaintPicker.cpp
+        widgets/dialogs/PaintPicker.hpp
         widgets/dialogs/UserPaintsView.cpp
         widgets/dialogs/UserPaintsView.hpp
         widgets/dialogs/UserLogsView.cpp
