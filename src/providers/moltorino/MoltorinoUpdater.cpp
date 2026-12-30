@@ -459,8 +459,10 @@ void MoltorinoUpdater::startVelopackUpdate(const ReleaseMetadata &metadata,
             {
                 auto options = updateOptions(metadata.velopackChannel,
                                              metadata.rollback);
-                Velopack::UpdateManager manager(metadata.feedBaseUrl.toStdString(),
-                                                &options);
+                // a plain address, or it looks for a github.com one through GitHub's API
+                auto source = std::make_unique<Velopack::HttpSource>(
+                    metadata.feedBaseUrl.toStdString());
+                Velopack::UpdateManager manager(std::move(source), &options);
                 auto update = manager.CheckForUpdates();
                 if (!update.has_value())
                 {
@@ -655,8 +657,9 @@ bool MoltorinoUpdater::scheduleApply(bool restart, QString &error)
     {
         auto options = updateOptions(this->pendingUpdate_->velopackChannel,
                                      this->pendingUpdate_->rollback);
-        Velopack::UpdateManager manager(
-            this->pendingUpdate_->feedBaseUrl.toStdString(), &options);
+        auto source = std::make_unique<Velopack::HttpSource>(
+            this->pendingUpdate_->feedBaseUrl.toStdString());
+        Velopack::UpdateManager manager(std::move(source), &options);
         const auto asset = manager.UpdatePendingRestart();
         if (!asset.has_value() ||
             QString::fromStdString(asset->PackageId) !=
@@ -921,7 +924,9 @@ QString MoltorinoUpdater::installedPackageVersion() const
     {
         const auto feed = QString::fromLatin1(UPDATE_FEED);
         auto options = updateOptions(velopackChannelFor(this->channel_));
-        Velopack::UpdateManager manager(feed.toStdString(), &options);
+        auto source =
+            std::make_unique<Velopack::HttpSource>(feed.toStdString());
+        Velopack::UpdateManager manager(std::move(source), &options);
 #ifdef Q_OS_WIN
         if (manager.IsPortable())
         {
@@ -983,8 +988,9 @@ bool MoltorinoUpdater::hasStagedPackage() const
     {
         auto options = updateOptions(this->pendingUpdate_->velopackChannel,
                                      this->pendingUpdate_->rollback);
-        Velopack::UpdateManager manager(
-            this->pendingUpdate_->feedBaseUrl.toStdString(), &options);
+        auto source = std::make_unique<Velopack::HttpSource>(
+            this->pendingUpdate_->feedBaseUrl.toStdString());
+        Velopack::UpdateManager manager(std::move(source), &options);
         const auto asset = manager.UpdatePendingRestart();
         return asset.has_value() &&
                QString::fromStdString(asset->PackageId) ==
