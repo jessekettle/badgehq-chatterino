@@ -3,8 +3,10 @@
 #include "Application.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/badgehq/BadgeHQData.hpp"
+#include "providers/seventv/paints/Paint.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
+#include "widgets/dialogs/UserPaintsView.hpp"
 
 #include <QCheckBox>
 #include <QElapsedTimer>
@@ -24,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -112,6 +115,15 @@ public:
         this->settle();
     }
 
+    void setName(const QString &name, std::shared_ptr<Paint> paint,
+                 const QColor &color)
+    {
+        this->name_ = name;
+        this->paint_ = std::move(paint);
+        this->color_ = color;
+        this->fit();
+        this->update();
+    }
 
 protected:
     void resizeEvent(QResizeEvent *event) override
@@ -142,6 +154,15 @@ protected:
         if (this->lifted_ >= 0)
         {
             this->paintTile(painter, this->lifted_);
+        }
+        if (!this->tiles_.empty() && !this->name_.isEmpty())
+        {
+            const auto place = this->namePlace();
+            painter.drawPixmap(
+                place.topLeft(),
+                paintedName(this->name_, this->paint_.get(), this->nameFont(),
+                            this->color_, place.size(),
+                            this->devicePixelRatioF()));
         }
     }
 
@@ -314,6 +335,31 @@ private:
                 double(this->px(10) + ((index / columns) * step))};
     }
 
+    QFont nameFont() const
+    {
+        auto font = this->font();
+        font.setBold(true);
+        return font;
+    }
+
+    /// After the last logo, on a line of its own if it doesn't fit there
+    QRect namePlace() const
+    {
+        const auto last =
+            this->slot(static_cast<int>(this->tiles_.size()) - 1).toPoint();
+        const auto size = this->px(38);
+        const auto right = this->width() - this->px(10);
+        const auto width =
+            QFontMetrics(this->nameFont()).horizontalAdvance(this->name_) +
+            this->px(8);
+        QPoint at(last.x() + size + this->px(8), last.y());
+        if (at.x() + width > right)
+        {
+            at = {this->px(8), last.y() + size + this->px(6)};
+        }
+        return {at, QSize(std::min(width, right - at.x()), size)};
+    }
+
     int tileAt(const QPointF &pos) const
     {
         const auto size = this->px(38);
@@ -372,8 +418,13 @@ private:
     {
         const auto count = std::max<int>(1, static_cast<int>(
                                                 this->tiles_.size()));
-        const auto height = qRound(this->slot(count - 1).y()) + this->px(38) +
-                            this->px(10);
+        auto height =
+            qRound(this->slot(count - 1).y()) + this->px(38) + this->px(10);
+        if (!this->tiles_.empty() && !this->name_.isEmpty())
+        {
+            height =
+                std::max(height, this->namePlace().bottom() + 1 + this->px(10));
+        }
         if (this->minimumHeight() != height || this->maximumHeight() != height)
         {
             this->setFixedHeight(height);
@@ -495,6 +546,9 @@ private:
     }
 
     std::vector<Tile> tiles_;
+    QString name_;
+    std::shared_ptr<Paint> paint_;
+    QColor color_;
     float scale_ = 1;
     int hovered_ = -1;
     int focused_ = -1;
@@ -525,12 +579,12 @@ BadgeHQOrderView::BadgeHQOrderView(QWidget *parent)
     layout->addWidget(text(u"<b>Disable:</b> click a logo to take that badge "
                            "off your name. Click it again to bring it "
                            "back."_s));
-    layout->addSpacing(10);
+    layout->addSpacing(8);
     layout->addWidget(text(
-        u"<b>This changes your BadgeHQ look for everyone.</b> Once you press "
-        "Save, other people see it on your profile, in Discord and the chat "
-        "bot, and in Twitch chat if they use BadgeHQ."_s));
-    layout->addSpacing(14);
+        u"Once saved, everyone sees the change on your profile, in Discord and "
+        "the chat bot, and in Twitch chat if they use BadgeHQ. Disabled badges "
+        "still show on your profile as badges you own."_s));
+    layout->addSpacing(12);
 
     const auto box = [this](const QString &name, bool on) {
         auto *check = new QCheckBox(name, this);
@@ -540,13 +594,19 @@ BadgeHQOrderView::BadgeHQOrderView(QWidget *parent)
     this->custom_ = box(u"Custom order"_s, false);
     this->custom_->setToolTip("When off, everyone sees your badges in the "
                               "normal order. Your own order is kept.");
-    this->reset_ = new QPushButton("Reset order", this);
-    this->reset_->setToolTip("Put the logos back in the normal order");
-    auto *top = new QHBoxLayout;
-    top->addWidget(this->custom_);
-    top->addStretch();
-    top->addWidget(this->reset_);
-    layout->addLayout(top);
+    layout->addWidget(this->custom_);
+    layout->addSpacing(8);
+
+    this->hideOff_ = box(u"Hide disabled"_s, listView.hideOff);
+    this->hideUnowned_ = box(u"Hide unowned"_s, listView.hideUnowned);
+    this->hideNotWorn_ = box(u"Hide not wearing"_s, listView.hideNotWorn);
+    auto *hide = new QHBoxLayout;
+    hide->setSpacing(16);
+    hide->addWidget(this->hideOff_);
+    hide->addWidget(this->hideUnowned_);
+    hide->addWidget(this->hideNotWorn_);
+    hide->addStretch();
+    layout->addLayout(hide);
     layout->addSpacing(10);
 
     this->row_ = new BadgeLogoRow(this);
@@ -564,18 +624,11 @@ BadgeHQOrderView::BadgeHQOrderView(QWidget *parent)
     layout->addLayout(said);
     layout->addSpacing(14);
 
-    layout->addWidget(text(u"Hide from this list"_s));
-    layout->addSpacing(6);
-    this->hideOff_ = box(u"Disabled"_s, listView.hideOff);
-    this->hideUnowned_ = box(u"Unowned"_s, listView.hideUnowned);
-    this->hideNotWorn_ = box(u"Not wearing"_s, listView.hideNotWorn);
-    auto *hide = new QHBoxLayout;
-    hide->setSpacing(18);
-    hide->addWidget(this->hideOff_);
-    hide->addWidget(this->hideUnowned_);
-    hide->addWidget(this->hideNotWorn_);
-    hide->addStretch();
-    layout->addLayout(hide);
+    auto *note = text(
+        u"Chatterino, 7TV, FFZ and other apps draw their own badges, so people "
+        "using them may still see ones you've disabled here."_s);
+    note->setObjectName(u"VanityHint"_s);
+    layout->addWidget(note);
     layout->addStretch();
 
     const auto look = [this](QCheckBox *check, bool &setting) {
@@ -593,11 +646,6 @@ BadgeHQOrderView::BadgeHQOrderView(QWidget *parent)
     QObject::connect(this->custom_, &QCheckBox::toggled, this, [this](bool on) {
         this->look_.custom = on;
         this->say({});
-        this->changed();
-    });
-    QObject::connect(this->reset_, &QPushButton::clicked, this, [this] {
-        this->look_.order = this->sources_.normalOrder;
-        this->say(u"Back in the normal order. Press Save to keep it."_s);
         this->changed();
     });
     QObject::connect(this->bringBack_, &QPushButton::clicked, this, [this] {
@@ -671,6 +719,26 @@ void BadgeHQOrderView::setMessage(const QString &message)
     this->said_ = message;
     this->vanished_.clear();
     this->refresh();
+}
+
+void BadgeHQOrderView::setName(const QString &name,
+                               std::shared_ptr<Paint> paint,
+                               const QColor &color)
+{
+    this->row_->setName(name, std::move(paint), color);
+}
+
+void BadgeHQOrderView::reset()
+{
+    this->look_.order = this->sources_.normalOrder;
+    this->say(u"Back in the normal order. Press Save to keep it."_s);
+    this->changed();
+}
+
+bool BadgeHQOrderView::canReset() const
+{
+    return this->loaded_ && this->look_.custom &&
+           this->look_.order != this->sources_.normalOrder;
 }
 
 void BadgeHQOrderView::setUiScale(float scale)
@@ -791,8 +859,8 @@ QString BadgeHQOrderView::hint() const
     }
     else if (hidden == 0)
     {
-        parts.append(u"Crossed out logos are disabled. Faded ones are sources "
-                     "you're not wearing a badge from."_s);
+        parts.append(u"Crossed out logos are disabled. Greyed out ones are "
+                     "sources you're not wearing a badge from."_s);
     }
     return parts.join(u' ');
 }
@@ -822,8 +890,6 @@ void BadgeHQOrderView::refresh()
     {
         widget->setEnabled(this->loaded_);
     }
-    this->reset_->setEnabled(this->loaded_ && this->look_.custom &&
-                             this->look_.order != this->sources_.normalOrder);
     this->say(this->said_, this->vanished_);
 }
 

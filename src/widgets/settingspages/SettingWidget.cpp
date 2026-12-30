@@ -21,6 +21,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSvgWidget>
 
 namespace {
@@ -173,6 +174,32 @@ SettingWidget *SettingWidget::intInput(const QString &label,
     widget->actionWidget = input;
     widget->label = lbl;
 
+    return widget;
+}
+
+SettingWidget *SettingWidget::sliderInput(const QString &label,
+                                          IntSetting &setting,
+                                          IntInputParams params, int sliderMax)
+{
+    const auto min = params.min.value_or(0);
+    auto *widget = SettingWidget::intInput(label, setting, std::move(params));
+
+    auto *slider = new QSlider(Qt::Horizontal);
+    slider->setRange(min, sliderMax);
+    slider->setPageStep(10);
+    slider->setMinimumWidth(180);
+    widget->hLayout->insertWidget(widget->hLayout->count() - 1, slider);
+    setting.connect(
+        [slider](const int &value, const auto &) {
+            // stays at the end when the box has more
+            const QSignalBlocker block(slider);
+            slider->setValue(value);
+        },
+        widget->managedConnections);
+    QObject::connect(slider, &QSlider::valueChanged, widget,
+                     [&setting](int value) {
+                         setting = value;
+                     });
     return widget;
 }
 
@@ -612,6 +639,15 @@ SettingWidget *SettingWidget::conditionallyEnabledBy(
         this->managedConnections);
 
     return this;
+}
+
+void SettingWidget::greyedOutWithout(BoolSetting &setting)
+{
+    setting.connect(
+        [this](const auto &value, const auto &) {
+            this->setEnabled(value);
+        },
+        this->managedConnections);
 }
 
 void SettingWidget::addTo(GeneralPageView &view)

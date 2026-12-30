@@ -125,6 +125,17 @@ bool parseBadgeHQ(const QJsonObject &root, List &list)
         if (badge && !id.isEmpty())
         {
             badges.insert(id, badge);
+            auto title = badge->tooltip;
+            if (title.startsWith(QStringLiteral("BadgeHQ ")))
+            {
+                title.remove(0, 8);
+            }
+            list.catalog.push_back({
+                .id = id,
+                .title = title,
+                .description = object.value("description").toString(),
+                .image = badge->images[1],
+            });
         }
     }
 
@@ -464,6 +475,66 @@ std::optional<OwnBadges> parseOwnBadges(const QByteArray &payload)
     return own;
 }
 
+std::vector<LockedBadge> lockedBadges(const std::vector<OwnedBadge> &catalog,
+                                      const OwnBadges &own,
+                                      const QSet<QString> &sales)
+{
+    static const QStringList tiers{"supporter", "super_supporter",
+                                   "mega_supporter", "top_supporter"};
+    static const QHash<QString, QString> saleOf{
+        {"miami_sunset", "miami"},
+        {"xmas_fireplace", "christmas"},
+        {"xmas_tree", "christmas"},
+        {"discord_snowman", "christmas"},
+    };
+    static const QStringList sections{
+        QStringLiteral("Supporter badges"), QStringLiteral("Limited time"),
+        QStringLiteral("Gemstone badges"),  QStringLiteral("Flag badges"),
+        QStringLiteral("Free badges"),
+    };
+    const auto rank = [](const QString &id) -> std::pair<int, int> {
+        if (const auto tier = tiers.indexOf(id); tier >= 0)
+        {
+            return {0, static_cast<int>(tier)};
+        }
+        if (saleOf.contains(id))
+        {
+            return {1, 0};
+        }
+        if (id.startsWith(u"gem_"))
+        {
+            return {2, id == u"gem_holographic" ? 1 : 0};
+        }
+        if (id.startsWith(u"flag_"))
+        {
+            return {3, 0};
+        }
+        if (id == u"one_year_cake" || id == u"bug_reporter")
+        {
+            return {4, 0};
+        }
+        // staff, or gone for good
+        return {-1, 0};
+    };
+
+    std::vector<LockedBadge> locked;
+    for (const auto &badge : catalog)
+    {
+        const auto section = rank(badge.id).first;
+        const auto sale = saleOf.constFind(badge.id);
+        if (section < 0 || own.find(badge.id) != nullptr ||
+            (sale != saleOf.constEnd() && !sales.contains(*sale)))
+        {
+            continue;
+        }
+        locked.push_back({badge, sections[section]});
+    }
+    std::ranges::stable_sort(locked, {}, [&](const LockedBadge &it) {
+        return rank(it.badge.id);
+    });
+    return locked;
+}
+
 bool isWornAlone(const QString &badge)
 {
     return badge == u"partner";
@@ -673,7 +744,8 @@ Snapshot::Snapshot()
 {
 }
 
-Snapshot::Snapshot(std::array<ListPtr, FEED_COUNT> lists)
+Snapshot::Snapshot(std::array<ListPtr, FEED_COUNT> lists,
+                   const QStringList &chatOrder)
     : lists_(std::move(lists))
 {
     if (const auto &third = this->lists_[size_t(Feed::ThirdParty)])
@@ -684,7 +756,7 @@ Snapshot::Snapshot(std::array<ListPtr, FEED_COUNT> lists)
     this->defaultOrder_.removeIf([this](const auto &id) {
         return this->removed(id);
     });
-    this->defaultRanks_ = ranksOf(this->defaultOrder_);
+    this->chatRanks_ = ranksOf(cleanOrder(chatOrder, this->defaultOrder_));
 
     if (const auto &own = this->lists_[size_t(Feed::BadgeHQ)])
     {
@@ -833,7 +905,7 @@ int Snapshot::position(const QString &provider, const QString &userID) const
 {
     const auto user = this->userRanks_.constFind(userID);
     const auto &ranks =
-        user != this->userRanks_.constEnd() ? *user : this->defaultRanks_;
+        user != this->userRanks_.constEnd() ? *user : this->chatRanks_;
     return ranks.value(provider, std::numeric_limits<int>::max());
 }
 

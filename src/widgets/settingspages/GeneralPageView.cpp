@@ -100,6 +100,12 @@ void GeneralPageView::scrollToWidget(QWidget *widget)
     }
 }
 
+void GeneralPageView::scrollToTitle(QWidget *title)
+{
+    this->contentLayout_->activate();
+    this->contentScrollArea_->verticalScrollBar()->setValue(title->y());
+}
+
 void GeneralPageView::registerWidget(QWidget *widget,
                                      const QStringList &keywords,
                                      QWidget *parentElement)

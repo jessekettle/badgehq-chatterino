@@ -540,8 +540,6 @@ set(SOURCE_FILES
         providers/moltorino/MoltorinoUpdater.cpp
         providers/moltorino/MoltorinoUpdater.hpp
 
-        providers/potat/PotatCommands.cpp
-        providers/potat/PotatCommands.hpp
         providers/repetitions/RepeatedMessageDetector.cpp
         providers/repetitions/RepeatedMessageDetector.hpp
 
@@ -1171,6 +1169,8 @@ set(SOURCE_FILES
         widgets/settingspages/AboutPage.cpp
         widgets/settingspages/AboutPage.hpp
         widgets/settingspages/BadgeHQPage.cpp
+        widgets/settingspages/BadgeProvidersPage.cpp
+        widgets/settingspages/BadgeProvidersPage.hpp
         widgets/settingspages/BadgeHQPage.hpp
         widgets/settingspages/AccountsPage.cpp
         widgets/settingspages/AccountsPage.hpp
@@ -1209,6 +1209,8 @@ set(SOURCE_FILES
         widgets/settingspages/SettingsPage.hpp
         widgets/settingspages/SettingWidget.cpp
         widgets/settingspages/SettingWidget.hpp
+        widgets/settingspages/UsercardSettingsSection.cpp
+        widgets/settingspages/UsercardSettingsSection.hpp
         widgets/settingspages/UsercardModerationSettings.cpp
         widgets/settingspages/UsercardModerationSettings.hpp
 

@@ -34,6 +34,7 @@
 #include <vector>
 
 class QCheckBox;
+class QGridLayout;
 class QHBoxLayout;
 class QKeyEvent;
 class QLabel;
@@ -53,6 +54,8 @@ struct Message;
 struct Command;
 using MessagePtr = std::shared_ptr<const Message>;
 class Label;
+class SvgButton;
+struct UsercardSettings;
 class MarkdownLabel;
 class EditUserNotesDialog;
 class ChannelView;
@@ -160,6 +163,10 @@ private:
     void refreshCardStyle();
     /// Whether the card is drawn the BadgeHQ way, with or without a style
     bool isBadgeHQCard() const;
+    /// Ours or Moltorino's, for the kind of card this is
+    UsercardSettings &cardSettings() const;
+    void cardSettingsChanged();
+    void placeBanner();
     void showBadgeHQLoading(bool loading);
     /// The card without the ring round it
     QRectF cardRect() const;
@@ -192,7 +199,8 @@ private:
     void fetchMoreUsercardMessages(int emptyPageSkipsLeft,
                                    bool enableLazyLoadOnSuccess);
     void updateNotes();
-    void refreshSevenTVUserButtonVisibility();
+    void refreshProfileLinks();
+    void refreshMessagesButton();
     void resetNameHistory();
     bool applyCachedNameHistory();
     void updateNameHistoryButton();
@@ -304,8 +312,6 @@ private:
     QString seventvAvatarUrl_;
     QString seventvUserID_;
     int seventvUserRequestGeneration_ = 0;
-    bool seventvUserLookupInFlight_ = false;
-    bool seventvUserLookupFinished_ = false;
     QString nameHistoryLogin_;
     std::vector<TwitchNameHistoryEntry> nameHistoryEntries_;
     QPointer<QMenu> nameHistoryMenu_;
@@ -416,15 +422,17 @@ private:
         UserBadgesView *badgesView = nullptr;
         UserPaintsView *paintsView = nullptr;
         QVBoxLayout *infoLayout = nullptr;
+        QVBoxLayout *cardLayout = nullptr;
+        QGridLayout *headerLayout = nullptr;
         BadgeHQLookView *badgehqLook = nullptr;
         CardEdge *cardEdge = nullptr;
         CardEdge *avatarFrame = nullptr;
         QWidget *actionRow = nullptr;
 
         LabelButton *usercardLabel = nullptr;
+        LabelButton *messagesLabel = nullptr;
         LabelButton *commentsLabel = nullptr;
         LabelButton *userlogsLabel = nullptr;
-        LabelButton *sevenTVUserLabel = nullptr;
         LabelButton *rolesLabel = nullptr;
         LabelButton *badgesLabel = nullptr;
         LabelButton *paintsLabel = nullptr;
@@ -434,6 +442,8 @@ private:
         LabelButton *ignoreHighlightsActionLabel = nullptr;
         LabelButton *crossBanActionLabel = nullptr;
         LabelButton *crossUnbanActionLabel = nullptr;
+        SvgButton *twitchLink = nullptr;
+        SvgButton *sevenTVLink = nullptr;
         QPushButton *followButton = nullptr;
         LabelButton *switchAvatars = nullptr;
 

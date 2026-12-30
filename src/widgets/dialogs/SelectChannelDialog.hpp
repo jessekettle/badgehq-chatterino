@@ -80,6 +80,7 @@ private:
         QLabel *channelLabel;
         QLineEdit *channelName;
         QCheckBox *channelAnonymous;
+        QCheckBox *channelTranslate;
 
         detail::AutoCheckedRadioButton *whispers;
         QLabel *whispersLabel;

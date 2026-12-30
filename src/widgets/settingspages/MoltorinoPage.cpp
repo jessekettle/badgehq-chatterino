@@ -17,9 +17,12 @@
 #include "util/FuzzyConvert.hpp"
 #include "widgets/buttons/SignalLabel.hpp"
 #include "widgets/dialogs/ChatAutomationDialog.hpp"
+#include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/dialogs/TranslationProviderDialog.hpp"
+#include "widgets/helper/SettingsDialogTab.hpp"
 #include "widgets/settingspages/GeneralPageView.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
+#include "widgets/settingspages/UsercardSettingsSection.hpp"
 #include "widgets/Window.hpp"
 #ifndef Q_OS_MACOS
 #    include "singletons/Toasts.hpp"
@@ -1677,17 +1680,6 @@ MoltorinoPage::MoltorinoPage()
         ->conditionallyEnabledBy(s.showEmoteTabCarousel)
         ->addTo(*view);
 
-    SettingWidget::checkbox("Include Potat commands in suggestions",
-                            s.includePotatCommands)
-        ->setTooltip("Suggest Potat # commands after you type #.")
-        ->addTo(*view);
-
-    SettingWidget::checkbox("Show Potat command aliases",
-                            s.showPotatCommandAliases)
-        ->setTooltip("Include shortcuts such as #ga in Potat suggestions.")
-        ->conditionallyEnabledBy(s.includePotatCommands)
-        ->addTo(*view);
-
     SettingWidget::checkbox("Hide unavailable moderator commands",
                             s.hideUnavailableModCommands)
         ->setTooltip(
@@ -1711,7 +1703,9 @@ MoltorinoPage::MoltorinoPage()
         ->addTo(*view);
 
     view->addTitle("Translation");
-    view->addDescription("Choose how BadgeHQ Chatterino translates messages.");
+    view->addDescription(
+        "Choose how BadgeHQ Chatterino translates messages. To translate a "
+        "whole chat, tick \"Translate this chat\" when you join it.");
 
     SettingWidget::dropdown("Translation service", s.translationProvider,
                             translationProviderItems())
@@ -2290,200 +2284,19 @@ MoltorinoPage::MoltorinoPage()
     });
     openAutomations->setToolTip("Open the rule editor.");
 
-    view->addTitle("Usercards");
-    view->addDescription(
-        "Choose what usercards show and where actions appear.");
-
-    view->addSubtitle("Profile details");
-
-    SettingWidget::checkbox("Show badges", s.showUsercardBadges)
-        ->setTooltip("Show the user's badges in usercards. Which badges show "
-                     "is set in General and BadgeHQ.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show 7TV paint name", s.showUsercardSevenTVPaint)
-        ->setTooltip(
-            "Show the user's 7TV paint name and link to 7Database when "
-            "available.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show follower count", s.showUsercardFollowerCount)
-        ->addTo(*view);
-    SettingWidget::checkbox("Show account creation date",
-                            s.showUsercardCreatedDate)
-        ->addTo(*view);
-    SettingWidget::checkbox("Show when the user was last live",
-                            s.showUsercardLastLive)
-        ->setTooltip(
-            "Show when the user was last live. Hover over it to see the "
-            "stream title.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show user color", s.showUsercardColor)
-        ->setTooltip("Show the user's Twitch chat color.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show Twitch status", s.showUsercardStatus)
-        ->setTooltip(
-            "Show whether the user is Staff, a verified bot, a Partner, "
-            "an Affiliate, or not an Affiliate.")
-        ->addTo(*view);
-
-    SettingWidget::checkbox("Show chatter count",
-                            s.showUsercardChatterCount)
-        ->setTooltip("Show the current chatter count when available.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show follow date", s.showUsercardFollowage)
-        ->setTooltip("Show when the user started following the channel.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show follow duration",
-                            s.showUsercardFollowageRelativeTime)
-        ->setTooltip("Show how long the user has followed next to the date, "
-                     "such as (1y 3m), (3 weeks), or (12 days).")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show subscription length", s.showUsercardSubage)
-        ->setTooltip("Show how many months the user has been subscribed.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show subscription duration",
-                            s.showUsercardSubageRelativeTime)
-        ->setTooltip("Show a compact year and month value alongside the total "
-                     "months after the first year.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show who gifted the subscription",
-                            s.showUsercardSubGiftSource)
-        ->setTooltip(
-            "Show the gifter when the current subscription was gifted.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show name history button",
-                            s.showUsercardNameHistoryButton)
-        ->setTooltip("Show a compact usercard button for previous Twitch names.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show usercard banners",
-                            s.showUsercardBanners)
-        ->setTooltip("Show the user's profile banner on their usercard if they have one.")
-        ->addTo(*view);
-    const std::vector<std::pair<QString, QVariant>> bannerDisplayModes{
-        {"Above usercard", "above"}, {"Behind profile", "background"}};
-    SettingWidget::dropdown("Banner display",
-                            s.usercardBannerDisplayMode, bannerDisplayModes)
-        ->setTooltip("Choose where the user's profile banner is displayed.")
-        ->conditionallyEnabledBy(s.showUsercardBanners)
-        ->addTo(*view);
-
-    view->addSubtitle("Actions");
-    view->addDescription(
-        "Put each action in the usercard bar, keep it in More, or hide it.");
-    view->addDescription(
-        "For custom buttons, add a usercard label to a command in Settings > "
-        "Commands. "
-        "Commands can open URLs or run actions for the selected user.");
-    const std::vector<std::pair<QString, QVariant>> actionPlacements{
-        {"Action bar", "bar"}, {"More menu", "menu"}, {"Hidden", "hidden"}};
-    SettingWidget::dropdown("Moderator comments",
-                            s.usercardCommentsActionPlacement, actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Logs view", s.usercardLogsActionPlacement,
-                            actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Roles", s.usercardRolesActionPlacement,
-                            actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Badges", s.usercardBadgesActionPlacement,
-                            actionPlacements)
-        ->setTooltip("Show every badge a user owns, loaded from their "
-                     "BadgeHQ profile when you open it.")
-        ->addTo(*view);
-    SettingWidget::dropdown("Paints", s.usercardPaintsActionPlacement,
-                            actionPlacements)
-        ->setTooltip("Show every 7TV and JilTV paint a user has, loaded from "
-                     "their BadgeHQ profile.")
-        ->addTo(*view);
-    SettingWidget::dropdown("7TV profile", s.usercardSevenTVActionPlacement,
-                            actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Notes", s.usercardNotesActionPlacement,
-                            actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Block user", s.usercardBlockActionPlacement,
-                            actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Hide user", s.usercardHideActionPlacement,
-                            actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Ignore highlights",
-                            s.usercardIgnoreHighlightsActionPlacement,
-                            actionPlacements)
-        ->addTo(*view);
-    SettingWidget::dropdown("Cross ban", s.usercardCrossBanActionPlacement,
-                            actionPlacements)
-        ->setTooltip(
-            "Ban a user across channels available to your saved account.")
-        ->addTo(*view);
-    SettingWidget::dropdown("Cross unban", s.usercardCrossUnbanActionPlacement,
-                            actionPlacements)
-        ->setTooltip(
-            "Unban a user across channels available to your saved account.")
-        ->addTo(*view);
-    SettingWidget::checkbox(
-        "Show cross ban and cross unban in channels you don't moderate",
-        s.showCrossActionsInUnmoderatedChannels)
-        ->setTooltip("Use your saved account's channels even when you cannot "
-                     "moderate the channel you are viewing.")
-        ->addTo(*view);
-    SettingWidget::dropdown("Usercard", s.usercardUsercardActionPlacement,
-                            actionPlacements)
-        ->setTooltip(
-            "Open Twitch's web usercard or the user's YouTube channel.")
-        ->addTo(*view);
-
-    view->addSubtitle("Message history");
-
-    SettingWidget::checkbox("Show a button to load older messages",
-                            s.showUsercardLoadMoreMessagesButton)
-        ->setTooltip("Show a usercard button for loading older messages when "
-                     "your saved Moltorino login can moderate the channel.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Load older messages automatically",
-                            s.alwaysLoadMoreUsercardMessages)
-        ->setTooltip(
-            "Start loading older usercard messages without waiting for "
-            "a click.")
-        ->addTo(*view);
-
-    view->addSubtitle("Logs view");
-    SettingWidget::checkbox("Show newest logs at the bottom",
-                            s.userLogsNewestAtBottom)
-        ->addTo(*view);
-    SettingWidget::checkbox("Show dates in user logs", s.showUserLogsDate)
-        ->setTooltip("Show the message date alongside its time in user logs.")
-        ->addTo(*view);
-    SettingWidget::dropdown(
-        "User log date style", s.userLogsDateStyle,
-        {{"Compact (Aug 21)", "compact"},
-         {"ISO (2026-08-21)", "iso"},
-         {"Month first (Aug 21, 2026)", "month-first"},
-         {"Day first (21 Aug 2026)", "day-first"},
-         {"Numeric month first (08/21/2026)", "numeric-month-first"},
-         {"Numeric day first (21/08/2026)", "numeric-day-first"}})
-        ->conditionallyEnabledBy(s.showUserLogsDate)
-        ->addTo(*view);
-    SettingWidget::dropdown(
-        "User log time style", s.userLogsTimeStyle,
-        {{"24 hour (14:05)", "24h-minute"},
-         {"24 hour with seconds (14:05:09)", "24h-second"},
-         {"12 hour (2:05 PM)", "12h-minute"},
-         {"12 hour with seconds (2:05:09 PM)", "12h-second"}})
-        ->addTo(*view);
-
-    view->addSubtitle("Role controls");
-    SettingWidget::checkbox("Show role buttons as a lead moderator",
-                            s.showLeadModRoleButtons)
-        ->setTooltip("Show role buttons on usercards when Twitch confirms you "
-                     "are a lead moderator.")
-        ->addTo(*view);
-    SettingWidget::checkbox("Show the editor and lead moderator menu",
-                            s.showUsercardRoleManagementMenu)
-        ->setTooltip(
-            "Show a usercard menu for adding or removing editor and lead "
-            "moderator roles. These actions still require a saved broadcaster "
-            "login.")
-        ->addTo(*view);
+    this->usercardsTitle_ = view->addTitle("Usercards");
+    auto *other = view->addDescription(
+        "These are the default usercards. <a href=\"badgehq\">BadgeHQ "
+        "usercards</a> override them while they're turned on, and have their "
+        "own settings.");
+    other->setOpenExternalLinks(false);
+    QObject::connect(other, &QLabel::linkActivated, this, [this] {
+        if (auto *dialog = dynamic_cast<SettingsDialog *>(this->window()))
+        {
+            dialog->showUsercards(SettingsTabId::BadgeHQ);
+        }
+    });
+    addUsercardSettings(*view, s);
 
 #ifdef Q_OS_MACOS
     view->addTitle("macOS");
@@ -2747,12 +2560,6 @@ MoltorinoPage::MoltorinoPage()
             "includes more than one channel.")
         ->addTo(*view);
 
-    SettingWidget::checkbox("Show follow button in usercards",
-                            s.showFollowButtonInUsercard)
-        ->setTooltip("Show a button for following or unfollowing the channel "
-                     "below the profile picture on Twitch usercards.")
-        ->addTo(*view);
-
     SettingWidget::checkbox("Confirm before unfollowing",
                             s.confirmUnfollowFromSplitHeader)
         ->setTooltip(
@@ -2816,6 +2623,14 @@ void MoltorinoPage::showAccountSetup()
         this->settingsView_->scrollToTop();
         this->addAuthAccountButton_->setFocus(Qt::OtherFocusReason);
         this->openAuthDialog();
+    });
+}
+
+void MoltorinoPage::showUsercards()
+{
+    this->tabBar_->setCurrentIndex(0);
+    QTimer::singleShot(0, this, [this] {
+        this->settingsView_->scrollToTitle(this->usercardsTitle_);
     });
 }
 

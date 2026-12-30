@@ -7,6 +7,7 @@
 #include <QWidget>
 
 #include <functional>
+#include <memory>
 
 class QCheckBox;
 class QLabel;
@@ -15,6 +16,7 @@ class QPushButton;
 namespace chatterino {
 
 class BadgeLogoRow;
+class Paint;
 
 /// Reorder and disable badges by their logos, like Manage badges on BadgeHQ
 class BadgeHQOrderView : public QWidget
@@ -55,6 +57,11 @@ public:
     /// Why there's nothing to show yet
     void setMessage(const QString &message);
     void setUiScale(float scale);
+    /// Shown after the logos, like in chat
+    void setName(const QString &name, std::shared_ptr<Paint> paint,
+                 const QColor &color);
+    void reset();
+    bool canReset() const;
 
     std::function<void()> onChanged;
 
@@ -82,7 +89,6 @@ private:
     QCheckBox *hideNotWorn_{};
     QLabel *status_{};
     QPushButton *bringBack_{};
-    QPushButton *reset_{};
 };
 
 }  // namespace chatterino

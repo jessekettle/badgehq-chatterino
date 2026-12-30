@@ -13,7 +13,6 @@ class BluzyrinoBadges;
 class JilChatBadges;
 class WydiosBadges;
 class BadgeHQBadges;
-class PotatCommands;
 class YouTubeChatServer;
 class TikTokChatServer;
 namespace automod {
@@ -105,7 +104,6 @@ public:
     virtual JilChatBadges *getJilChatBadges() = 0;
     virtual WydiosBadges *getWydiosBadges() = 0;
     virtual BadgeHQBadges *getBadgeHQBadges() = 0;
-    virtual PotatCommands *getPotatCommands() = 0;
     virtual YouTubeChatServer *getYouTubeChatServer() = 0;
     virtual TikTokChatServer *getTikTokChatServer() = 0;
     virtual automod::AutoModReviewController *getAutoModReview() = 0;
@@ -222,7 +220,6 @@ private:
     std::unique_ptr<JilChatBadges> jilChatBadges;
     std::unique_ptr<WydiosBadges> wydiosBadges;
     std::unique_ptr<BadgeHQBadges> badgeHQBadges;
-    std::unique_ptr<PotatCommands> potatCommands;
     std::unique_ptr<BttvBadges> bttvBadges;
     std::unique_ptr<SeventvBadges> seventvBadges;
     std::unique_ptr<HomiesBadges> homiesBadges;
@@ -270,7 +267,6 @@ public:
     JilChatBadges *getJilChatBadges() override;
     WydiosBadges *getWydiosBadges() override;
     BadgeHQBadges *getBadgeHQBadges() override;
-    PotatCommands *getPotatCommands() override;
     YouTubeChatServer *getYouTubeChatServer() override;
     TikTokChatServer *getTikTokChatServer() override;
     automod::AutoModReviewController *getAutoModReview() override;

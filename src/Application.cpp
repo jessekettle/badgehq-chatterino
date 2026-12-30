@@ -27,7 +27,6 @@
 #include "providers/wydios/WydiosBadges.hpp"
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/links/LinkResolver.hpp"
-#include "providers/potat/PotatCommands.hpp"
 #include "providers/pronouns/Pronouns.hpp"
 #include "providers/seventv/SeventvAPI.hpp"
 #include "providers/seventv/SeventvEmotes.hpp"
@@ -210,7 +209,6 @@ Application::Application(Settings &_settings, const Paths &paths,
     , jilChatBadges(new JilChatBadges)
     , wydiosBadges(new WydiosBadges)
     , badgeHQBadges(new BadgeHQBadges)
-    , potatCommands(new PotatCommands)
     , bttvBadges(new BttvBadges)
     , seventvBadges(new SeventvBadges)
     , homiesBadges(new HomiesBadges)
@@ -827,13 +825,6 @@ BadgeHQBadges *Application::getBadgeHQBadges()
     return this->badgeHQBadges.get();
 }
 
-PotatCommands *Application::getPotatCommands()
-{
-    assertInGuiThread();
-    assert(this->potatCommands);
-    return this->potatCommands.get();
-}
-
 HiddenUserController *Application::getHiddenUsers()
 {
     assert(this->hiddenUsers);
@@ -912,7 +903,6 @@ void Application::stop()
     this->jilChatBadges.reset();
     this->wydiosBadges.reset();
     this->badgeHQBadges.reset();
-    this->potatCommands.reset();
     this->homiesBadges.reset();
     this->twitch.reset();
     this->highlights.reset();

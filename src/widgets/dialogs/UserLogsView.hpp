@@ -20,6 +20,7 @@ class QUrl;
 namespace chatterino {
 
 class Label;
+struct UsercardSettings;
 class UserLogsModel;
 
 class UserLogsView final : public QWidget
@@ -28,6 +29,7 @@ public:
     explicit UserLogsView(QWidget *parent = nullptr);
 
     void setContext(const QString &channel, const QString &user);
+    void setCardSettings(UsercardSettings &settings);
     void activate();
     void deactivate();
     void refreshStyle(float scale);
@@ -102,6 +104,7 @@ private:
     QString dateStyle_;
     QString timeStyle_;
     pajlada::Signals::SignalHolder settingConnections_;
+    UsercardSettings *settings_ = nullptr;
 };
 
 }

@@ -19,10 +19,10 @@
 #include "controllers/ignores/HiddenUserController.hpp"
 #include "controllers/userdata/UserDataController.hpp"
 #include "messages/Emote.hpp"
+#include "messages/Link.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
-#include "messages/Link.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/badgehq/BadgeHQChatBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
@@ -33,7 +33,6 @@
 #include "providers/homies/HomiesBadges.hpp"
 #include "providers/IvrApi.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
-#include "providers/wydios/WydiosBadges.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickApi.hpp"
 #include "providers/kick/KickChatServer.hpp"
@@ -49,13 +48,14 @@
 #include "providers/tiktok/TikTokEmotes.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/api/TwitchGql.hpp"
-#include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchNameHistory.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
+#include "providers/wydios/WydiosBadges.hpp"
 #include "providers/youtube/YouTubeAccount.hpp"
 #include "providers/youtube/YouTubeChannel.hpp"
 #include "providers/youtube/YouTubeMessageBuilder.hpp"
@@ -73,15 +73,15 @@
 #include "util/LayoutCreator.hpp"
 #include "util/PostToThread.hpp"
 #include "util/Twitch.hpp"
-#include "widgets/TooltipWidget.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/PixmapButton.hpp"
+#include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/BadgeHQLookView.hpp"
 #include "widgets/dialogs/EditUserNotesDialog.hpp"
 #include "widgets/dialogs/ModeratorCommentsView.hpp"
-#include "widgets/dialogs/UserLogsView.hpp"
 #include "widgets/dialogs/UserBadgesView.hpp"
+#include "widgets/dialogs/UserLogsView.hpp"
 #include "widgets/dialogs/UserPaintsView.hpp"
 #include "widgets/dialogs/UserRolesView.hpp"
 #include "widgets/helper/ChannelView.hpp"
@@ -94,15 +94,15 @@
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/Split.hpp"
+#include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
 
 #include <IrcMessage>
-#include <QCache>
 #include <QBuffer>
-#include <QCryptographicHash>
-#include <QImageReader>
+#include <QCache>
 #include <QCheckBox>
 #include <QColor>
+#include <QCryptographicHash>
 #include <QDate>
 #include <QDesktopServices>
 #include <QDialog>
@@ -110,15 +110,17 @@
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QFrame>
-#include <QHash>
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QGridLayout>
 #include <QGuiApplication>
+#include <QHash>
+#include <QHBoxLayout>
 #include <QHelpEvent>
 #include <QIcon>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QLinearGradient>
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
@@ -129,26 +131,25 @@
 #include <QPainterPath>
 #include <QPointer>
 #include <QPushButton>
+#include <QShowEvent>
 #include <QStackedWidget>
+#include <QStringBuilder>
 #include <QSvgRenderer>
 #include <QTimer>
 #include <QTimeZone>
 #include <QToolTip>
 #include <QUrl>
 #include <QUrlQuery>
-#include <QShowEvent>
-#include <QStringBuilder>
 #include <QVBoxLayout>
 #include <QWidgetAction>
-#include <QLinearGradient>
 
-#include <tuple>
 #include <algorithm>
 #include <array>
 #include <functional>
 #include <iterator>
-#include <memory>
 #include <limits>
+#include <memory>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -1865,6 +1866,15 @@ public:
         return !this->pixmap_.isNull();
     }
 
+    void setBehind(bool behind)
+    {
+        constexpr int BEHIND_HEIGHT = 100;
+        this->behind_ = behind;
+        this->setMinimumHeight(behind ? BEHIND_HEIGHT : 0);
+        this->setMaximumHeight(behind ? BEHIND_HEIGHT : QWIDGETSIZE_MAX);
+        this->update();
+    }
+
 protected:
     void paintEvent(QPaintEvent *) override
     {
@@ -1888,8 +1898,7 @@ protected:
             painter.drawPixmap(target, this->pixmap_);
         }
 
-        if (getSettings()->usercardBannerDisplayMode ==
-            QStringLiteral("background"))
+        if (this->behind_)
         {
             // Dark overlay over the entire banner
             painter.fillRect(
@@ -1911,6 +1920,7 @@ protected:
 
 private:
     QPixmap pixmap_;
+    bool behind_ = false;
 };
 
 void UserInfoPopup::addShortcuts()
@@ -2057,11 +2067,6 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     auto *ivrBanner = new UsercardBanner(this);
     ivrBanner->hide();
     this->ui_.ivrBanner = ivrBanner;
-    if (getSettings()->usercardBannerDisplayMode !=
-        QStringLiteral("background"))
-    {
-        layout->addWidget(ivrBanner);
-    }
 
     // Profile header
     auto *profileHeader = new QWidget(this);
@@ -2069,15 +2074,9 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     headerLayout->setContentsMargins(0, 0, 0, 0);
     headerLayout->setSpacing(0);
 
-    // Banner behind profile header
-    if (this->ui_.ivrBanner != nullptr &&
-        getSettings()->usercardBannerDisplayMode ==
-            QStringLiteral("background"))
-    {
-        this->ui_.ivrBanner->setFixedHeight(100);
-        headerLayout->addWidget(this->ui_.ivrBanner, 0, 0,
-                                Qt::AlignTop);
-    }
+    this->ui_.cardLayout = layout.getElement();
+    this->ui_.headerLayout = headerLayout;
+    this->placeBanner();
 
     // first line
     auto *headLayout = new QHBoxLayout;
@@ -2164,6 +2163,38 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         bannedLabel->hide();
         avatarLayout->addWidget(bannedLabel, 0, 0, Qt::AlignHCenter | Qt::AlignBottom);
         this->ui_.bannedAvatarLabel = bannedLabel;
+
+        auto *links = new QWidget(this);
+        auto *linksLayout = new QHBoxLayout(links);
+        linksLayout->setContentsMargins(0, 0, 0, 0);
+        linksLayout->setSpacing(4);
+        linksLayout->addStretch(1);
+        const auto addLink = [this, linksLayout](const QString &icon,
+                                                 const QString &tooltip) {
+            auto *button =
+                new SvgButton({.dark = icon, .light = icon}, this, {2, 2});
+            button->setScaleIndependentSize(22, 22);
+            button->setToolTip(tooltip);
+            button->setCursor(Qt::PointingHandCursor);
+            button->hide();
+            linksLayout->addWidget(button);
+            return button;
+        };
+        this->ui_.twitchLink =
+            addLink(u":/buttons/twitch.svg"_s, u"Open Twitch profile"_s);
+        this->ui_.sevenTVLink =
+            addLink(u":/buttons/7tv.svg"_s, u"Open 7TV profile"_s);
+        linksLayout->addStretch(1);
+        avatarBox->addWidget(links);
+        QObject::connect(
+            this->ui_.twitchLink, &Button::leftClicked, this, [this] {
+                QDesktopServices::openUrl(QUrl(u"https://www.twitch.tv/"_s +
+                                               this->userName_.toLower()));
+            });
+        QObject::connect(this->ui_.sevenTVLink, &Button::leftClicked, this,
+                         [this] {
+                             this->openSevenTVUser();
+                         });
 
         auto *followButton = new QPushButton("Follow", this);
         this->ui_.followButton = followButton;
@@ -2555,25 +2586,28 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         user->addStretch(1);
         auto usercard = user.emplace<LabelButton>("Usercard", this)
                             .assign(&this->ui_.usercardLabel);
+        auto messages = user.emplace<LabelButton>("Messages", this)
+                            .assign(&this->ui_.messagesLabel);
+        messages->enableRichText();
+        messages->setToolTip("View recent messages");
+        messages->hide();
         auto comments = user.emplace<LabelButton>("Comments", this)
                             .assign(&this->ui_.commentsLabel);
+        comments->enableRichText();
+        comments->setToolTip("View moderator comments");
         comments->hide();
         auto userlogs = user.emplace<LabelButton>("Logs view", this)
                             .assign(&this->ui_.userlogsLabel);
+        userlogs->enableRichText();
+        userlogs->setToolTip("View logs");
         userlogs->hide();
-        auto sevenTVUser = user.emplace<LabelButton>("7TV", this)
-                               .assign(&this->ui_.sevenTVUserLabel);
-        sevenTVUser->setToolTip("Checking 7TV profile...");
-        sevenTVUser->setEnabled(false);
-        sevenTVUser->hide();
         auto roles = user.emplace<LabelButton>("Roles", this)
                          .assign(&this->ui_.rolesLabel);
+        roles->enableRichText();
         roles->setToolTip("View roles and channels");
         roles->hide();
         auto badges = user.emplace<LabelButton>("Badges", this)
                           .assign(&this->ui_.badgesLabel);
-        // Underlined while open, rather than renamed to "Messages", so the
-        // Badges tab never disappears; clicking it again goes back.
         badges->enableRichText();
         badges->setToolTip("View badge collection");
         badges->hide();
@@ -2621,6 +2655,10 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         this->registerMnemonicButton(this->ui_.usercardLabel, Qt::Key_U,
                                      [this] { this->openPlatformUsercard(); });
 
+        QObject::connect(messages.getElement(), &Button::leftClicked, this,
+                         [this] {
+                             this->showActivityPage(ActivityPage::Messages);
+                         });
         QObject::connect(comments.getElement(), &Button::leftClicked, this,
                          [this] { this->toggleModeratorComments(); });
 
@@ -2629,11 +2667,14 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         this->registerMnemonicButton(this->ui_.userlogsLabel, Qt::Key_L,
                                      openLogs);
 
-        auto openSevenTVUser = [this] { this->openSevenTVUser(); };
-        QObject::connect(sevenTVUser.getElement(), &Button::leftClicked,
-                         openSevenTVUser);
-        this->registerMnemonicButton(this->ui_.sevenTVUserLabel, Qt::Key_V,
-                                     openSevenTVUser);
+        this->mnemonicActions_[Qt::Key_V] = {
+            [this] {
+                this->openSevenTVUser();
+            },
+            [this] {
+                return !this->seventvUserID_.isEmpty();
+            },
+        };
 
         auto openRoles = [this] { this->toggleUserRoles(); };
         QObject::connect(roles.getElement(), &Button::leftClicked, openRoles);
@@ -2723,7 +2764,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
 
                 const bool canManageRoles =
                     twitchChannel->isBroadcaster() ||
-                    (getSettings()->showLeadModRoleButtons &&
+                    (this->cardSettings().showLeadModRoleButtons &&
                      twitchChannel->isLeadMod());
 
                 visibilityModButtons =
@@ -2911,24 +2952,25 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     getSettings()->badgehqUsercards.connect(
         [this](bool) {
             this->applyBadgeHQProfile(QJsonObject(this->badgehqProfile_));
+            this->cardSettingsChanged();
+            if (!this->userName_.isEmpty() && !this->isKick_ &&
+                !this->isYouTube_ && !this->isTikTok_)
+            {
+                this->resetUsercardInfoRows();
+                this->updateUserData();
+            }
         },
         this->signalHolder_, false);
-    getSettings()->badgehqRoundPictures.connect(
-        [this](bool round) {
-            this->ui_.avatarButton->setRound(round);
-        },
-        this->signalHolder_);
-    getSettings()->badgehqUsercardAllBadges.connect(
-        [this](bool) {
-            this->applyBadgeHQProfile(QJsonObject(this->badgehqProfile_));
-            this->refreshIdentityBadges();
-        },
-        this->signalHolder_, false);
-    getSettings()->badgehqMovingUsercards.connect(
-        [this](bool) {
-            this->refreshCardStyle();
-        },
-        this->signalHolder_, false);
+    UsercardSettings::each(
+        getSettings()->badgehqCard, *getSettings(),
+        [this](auto &ours, auto &theirs) {
+            const auto changed = [this](const auto &) {
+                this->cardSettingsChanged();
+            };
+            ours.connect(changed, this->signalHolder_, false);
+            theirs.connect(changed, this->signalHolder_, false);
+        });
+    this->ui_.avatarButton->setRound(true);
 
     this->enableResize(getSettings()->usercardPopupSize, {}, false,
                        ResizeMode::Always);
@@ -3048,19 +3090,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
             this->refreshIdentityPaint();
         },
         this->signalHolder_);
-    getSettings()->showUsercardBadges.connect(
-        [this](bool) { this->refreshIdentityBadges(); }, this->signalHolder_);
     getSettings()->localVanityLayouts.connect(
         [this](const auto &) {
             this->refreshIdentityBadges();
         },
         this->signalHolder_, false);
-    getSettings()->showUsercardSevenTVPaint.connect(
-        [this](bool) {
-            this->refreshIdentityBadges();
-            this->refreshIdentityPaint();
-        },
-        this->signalHolder_);
     getSettings()->displaySevenTVPaintShadows.connect(
         [this](bool) {
             static_cast<UsercardPaintButton *>(this->ui_.identityPaint)
@@ -3121,15 +3155,77 @@ void UserInfoPopup::themeChangedEvent()
 
 bool UserInfoPopup::isBadgeHQCard() const
 {
-    return getSettings()->badgehqUsercards &&
-           this->hasBadgeHQProfile();
+    return getSettings()->badgehqUsercards && !this->isYouTube_ &&
+           !this->isTikTok_ && !this->isKick_;
+}
+
+UsercardSettings &UserInfoPopup::cardSettings() const
+{
+    auto *settings = getSettings();
+    return this->isBadgeHQCard() ? settings->badgehqCard : *settings;
+}
+
+void UserInfoPopup::cardSettingsChanged()
+{
+    this->placeBanner();
+    this->ui_.logsView->setCardSettings(this->cardSettings());
+    this->updateScale();
+    this->refreshBannerVisibility();
+    this->updateNameHistoryButton();
+    this->updateLoadMoreMessagesButton();
+    this->updateModeratorCommentsAvailability();
+    this->updateUserLogsContext();
+    this->updateUserRolesContext();
+    this->updateUserBadgesContext();
+    this->refreshUsercardActionPlacements();
+    this->refreshFollowButton();
+    this->refreshIdentityBadges();
+    this->refreshIdentityPaint();
+    if (!this->cardSettings().alwaysLoadMoreUsercardMessages)
+    {
+        this->usercardMessagesLazyLoadEnabled_ = false;
+    }
+    else
+    {
+        this->maybeStartUsercardMessageAutoLoad();
+    }
+    if (auto *channel =
+            dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
+        channel != nullptr && this->cardSettings().showLeadModRoleButtons)
+    {
+        channel->refreshLeadModStatus(true);
+    }
+    this->userStateChanged_.invoke();
+}
+
+void UserInfoPopup::placeBanner()
+{
+    const bool behind =
+        this->cardSettings().usercardBannerDisplayMode == u"background"_s;
+    auto *banner = this->ui_.ivrBanner;
+    this->ui_.cardLayout->removeWidget(banner);
+    this->ui_.headerLayout->removeWidget(banner);
+    static_cast<UsercardBanner *>(banner)->setBehind(behind);
+    if (behind)
+    {
+        this->ui_.headerLayout->addWidget(banner, 0, 0, Qt::AlignTop);
+        banner->lower();
+    }
+    else
+    {
+        this->ui_.cardLayout->insertWidget(0, banner);
+    }
 }
 
 float UserInfoPopup::desiredScale() const
 {
+    if (!this->isBadgeHQCard())
+    {
+        return DraggablePopup::desiredScale();
+    }
     return DraggablePopup::desiredScale() *
            static_cast<float>(std::clamp(
-               getSettings()->badgehqUsercardSize.getValue(), 60, 200)) /
+               getSettings()->badgehqUsercardSize.getValue(), 25, 200)) /
            100.0F;
 }
 
@@ -3154,8 +3250,7 @@ void UserInfoPopup::applyBadgeHQProfile(const QJsonObject &profile)
     const bool show = !profile.isEmpty() && this->isBadgeHQCard();
     const bool wasLoading = std::exchange(this->badgehqLoading_, false);
     // from the placeholder to the finished card
-    const bool fade = show && wasLoading && this->isVisible() &&
-                      getSettings()->badgehqFadeUsercards;
+    const bool fade = show && wasLoading && this->isVisible();
     if (show)
     {
         this->ui_.badgehqLook->setCounts(this->ui_.badgesView->counts());
@@ -3232,7 +3327,7 @@ void UserInfoPopup::refreshCardStyle()
     this->refreshBannerVisibility();
     this->placeCardParts();
 
-    const bool moving = styled && getSettings()->badgehqMovingUsercards;
+    const bool moving = styled;
     if (moving && !this->cardTimer_.isActive())
     {
         this->cardTimer_.start();
@@ -3276,11 +3371,7 @@ qreal UserInfoPopup::cardRadius() const
 
 double UserInfoPopup::cardSecs() const
 {
-    // somewhere the glints show, for when nothing should move
-    constexpr double STILL = 1.1;
-    return getSettings()->badgehqMovingUsercards
-               ? static_cast<double>(this->cardClock_.elapsed()) / 1000
-               : STILL;
+    return static_cast<double>(this->cardClock_.elapsed()) / 1000;
 }
 
 void UserInfoPopup::drawCard()
@@ -3486,6 +3577,16 @@ void UserInfoPopup::scaleChangedEvent(float scale)
                                                  this->scale()));
     paint->updateGeometry();
 
+    // the pages would hold a small card wide open
+    const auto pageSize = QSizeF(430, 275) * std::min(scale, 1.F);
+    this->ui_.activityStack->setMinimumWidth(qRound(pageSize.width()));
+    for (auto *page : std::initializer_list<QWidget *>{
+             this->ui_.latestMessages, this->ui_.commentsView,
+             this->ui_.logsView, this->ui_.rolesView, this->ui_.badgesView})
+    {
+        page->setMinimumSize(pageSize.toSize());
+    }
+
     QTimer::singleShot(20, this, [this] {
         this->applyPopupSize(this->minimumSizeHint());
     });
@@ -3576,12 +3677,6 @@ void UserInfoPopup::installEvents()
             this->refreshBannerVisibility();
         },
         this->signalHolder_, false);
-    getSettings()->showUsercardBanners.connect(
-        [this](bool) {
-            this->refreshBannerVisibility();
-        },
-        this->signalHolder_, false);
-
     getSettings()->hideModActionsOnModUsercards.connect(
         [this](bool enabled) {
             if (enabled &&
@@ -3608,135 +3703,6 @@ void UserInfoPopup::installEvents()
             }
 
             this->userStateChanged_.invoke();
-        },
-        this->signalHolder_);
-    getSettings()->showLeadModRoleButtons.connect(
-        [this](bool enabled) {
-            if (enabled)
-            {
-                if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(
-                        this->underlyingChannel_.get()))
-                {
-                    twitchChannel->refreshLeadModStatus(true);
-                }
-            }
-
-            this->userStateChanged_.invoke();
-        },
-        this->signalHolder_);
-    getSettings()->showUsercardRoleManagementMenu.connect(
-        [this](bool) {
-            this->userStateChanged_.invoke();
-        },
-        this->signalHolder_);
-    getSettings()->showSevenTVUsercardButton.connect(
-        [this](bool enabled) {
-            if (this->isYouTube_ || this->isTikTok_)
-            {
-                this->refreshSevenTVUserButtonVisibility();
-                return;
-            }
-            if (enabled && this->seventvUserID_.isEmpty() &&
-                !this->seventvUserLookupInFlight_ &&
-                !this->seventvUserLookupFinished_ &&
-                !this->userId_.isEmpty())
-            {
-                auto userID = this->userId_;
-                const QStringView kickPrefix = u"kick:";
-                if (this->isKick_ && userID.startsWith(kickPrefix))
-                {
-                    userID = userID.mid(kickPrefix.size());
-                }
-                this->loadSevenTVAvatar(userID, this->isKick_, false);
-                return;
-            }
-
-            this->refreshSevenTVUserButtonVisibility();
-        },
-        this->signalHolder_);
-    getSettings()->showUsercardNameHistoryButton.connect(
-        [this](bool) {
-            this->updateNameHistoryButton();
-        },
-        this->signalHolder_);
-    getSettings()->showUsercardLoadMoreMessagesButton.connect(
-        [this](bool) {
-            this->updateLoadMoreMessagesButton();
-        },
-        this->signalHolder_);
-    getSettings()->showModeratorCommentsButton.connect(
-        [this](bool) {
-            this->updateModeratorCommentsAvailability();
-        },
-        this->signalHolder_);
-    getSettings()->usercardUsercardActionPlacement.connect(
-        [this](const QString &) {
-            this->refreshUsercardActionPlacements();
-        },
-        this->signalHolder_);
-    getSettings()->usercardCommentsActionPlacement.connect(
-        [this](const QString &) {
-            this->updateModeratorCommentsAvailability();
-        },
-        this->signalHolder_);
-    getSettings()->usercardLogsActionPlacement.connect(
-        [this](const QString &) {
-            this->updateUserLogsContext();
-        },
-        this->signalHolder_);
-    getSettings()->usercardRolesActionPlacement.connect(
-        [this](const QString &) {
-            this->updateUserRolesContext();
-        },
-        this->signalHolder_);
-    getSettings()->usercardBadgesActionPlacement.connect(
-        [this](const QString &) {
-            this->updateUserBadgesContext();
-        },
-        this->signalHolder_);
-    getSettings()->usercardPaintsActionPlacement.connect(
-        [this](const QString &) {
-            this->updateUserBadgesContext();
-        },
-        this->signalHolder_);
-    getSettings()->usercardSevenTVActionPlacement.connect(
-        [this](const QString &) {
-            this->refreshSevenTVUserButtonVisibility();
-        },
-        this->signalHolder_);
-    auto refreshActionPlacements = [this](const QString &) {
-        this->refreshUsercardActionPlacements();
-    };
-    getSettings()->usercardNotesActionPlacement.connect(
-        refreshActionPlacements, this->signalHolder_);
-    getSettings()->usercardBlockActionPlacement.connect(
-        refreshActionPlacements, this->signalHolder_);
-    getSettings()->usercardHideActionPlacement.connect(
-        refreshActionPlacements, this->signalHolder_);
-    getSettings()->usercardIgnoreHighlightsActionPlacement.connect(
-        refreshActionPlacements, this->signalHolder_);
-    getSettings()->usercardCrossBanActionPlacement.connect(
-        refreshActionPlacements, this->signalHolder_);
-    getSettings()->usercardCrossUnbanActionPlacement.connect(
-        refreshActionPlacements, this->signalHolder_);
-    getSettings()->showCrossActionsInUnmoderatedChannels.connect(
-        [this](bool) { this->refreshUsercardActionPlacements(); },
-        this->signalHolder_);
-    getSettings()->showFollowButtonInUsercard.connect(
-        [this](bool) {
-            this->refreshFollowButton();
-        },
-        this->signalHolder_);
-    getSettings()->alwaysLoadMoreUsercardMessages.connect(
-        [this](bool enabled) {
-            if (!enabled)
-            {
-                this->usercardMessagesLazyLoadEnabled_ = false;
-                this->updateLoadMoreMessagesButton();
-                return;
-            }
-
-            this->maybeStartUsercardMessageAutoLoad();
         },
         this->signalHolder_);
     getSettings()->moltorinoAuthAccounts.connect(
@@ -3981,12 +3947,12 @@ void UserInfoPopup::refreshBannerVisibility()
     {
         const bool hidden = getApp()->getStreamerMode()->isEnabled() &&
                             getSettings()->streamerModeHideUsercardBanners;
-        this->ui_.ivrBanner->setVisible(getSettings()->showUsercardBanners &&
-                                        !hidden && !this->cardPainter_ &&
-                                        !(this->badgehqLoading_ &&
-                                          this->isBadgeHQCard()) &&
-                                        this->ui_.ivrBanner->hasPixmap());
-        if (getSettings()->showUsercardBanners && !hidden &&
+        this->ui_.ivrBanner->setVisible(
+            this->cardSettings().showUsercardBanners && !hidden &&
+            !this->cardPainter_ &&
+            !(this->badgehqLoading_ && this->isBadgeHQCard()) &&
+            this->ui_.ivrBanner->hasPixmap());
+        if (this->cardSettings().showUsercardBanners && !hidden &&
             !this->ui_.ivrBanner->hasPixmap() && !this->ivrBannerLoading_ &&
             !this->ivrBannerUrl_.isEmpty())
         {
@@ -3997,6 +3963,10 @@ void UserInfoPopup::refreshBannerVisibility()
 
 void UserInfoPopup::resetTargetState()
 {
+    // only Twitch users have a BadgeHQ card
+    this->placeBanner();
+    this->ui_.logsView->setCardSettings(this->cardSettings());
+    this->updateScale();
     this->loadIvrBanner({});
     ++this->userDataRequestGeneration_;
     ++this->seventvUserRequestGeneration_;
@@ -4010,8 +3980,6 @@ void UserInfoPopup::resetTargetState()
     this->resetUsercardMessageLoader();
     this->clearSevenTVAvatar();
     this->seventvUserID_.clear();
-    this->seventvUserLookupInFlight_ = false;
-    this->seventvUserLookupFinished_ = false;
     this->avatarUrl_.clear();
     this->helixAvatarUrl_.clear();
     this->avatarPixmap_ = {};
@@ -4185,7 +4153,7 @@ void UserInfoPopup::setData(const QString &name,
     this->isMod_ = false;
     this->isBroadcaster_ = false;
     this->twitchUserLookupFinished_ = false;
-    this->refreshSevenTVUserButtonVisibility();
+    this->refreshProfileLinks();
     this->refreshIdentityBadges();
     this->refreshIdentityPaint();
     this->refreshTargetModerationStatus();
@@ -4276,9 +4244,8 @@ void UserInfoPopup::openPlatformUsercard()
 bool UserInfoPopup::moderatorCommentsActionAvailable() const
 {
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardCommentsActionPlacement.getValue());
-    return placement != UsercardActionPlacement::Hidden &&
-           getSettings()->showModeratorCommentsButton && !this->isYouTube_ &&
+        this->cardSettings().usercardCommentsActionPlacement.getValue());
+    return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
            !this->isTikTok_ && !this->isKick_ &&
            dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get()) !=
                nullptr;
@@ -4287,7 +4254,7 @@ bool UserInfoPopup::moderatorCommentsActionAvailable() const
 bool UserInfoPopup::userLogsActionAvailable() const
 {
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardLogsActionPlacement.getValue());
+        this->cardSettings().usercardLogsActionPlacement.getValue());
     const auto *twitchChannel =
         dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
@@ -4298,22 +4265,21 @@ bool UserInfoPopup::userLogsActionAvailable() const
 bool UserInfoPopup::userRolesActionAvailable() const
 {
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardRolesActionPlacement.getValue());
+        this->cardSettings().usercardRolesActionPlacement.getValue());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
            !this->isTikTok_ && !this->isKick_;
 }
 
 bool UserInfoPopup::hasBadgeHQProfile() const
 {
-    return !this->isYouTube_ && !this->isTikTok_ && !this->isKick_ &&
-           (this->userBadgesActionAvailable() ||
-            this->userPaintsActionAvailable());
+    return this->isBadgeHQCard() || this->userBadgesActionAvailable() ||
+           this->userPaintsActionAvailable();
 }
 
 bool UserInfoPopup::userBadgesActionAvailable() const
 {
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardBadgesActionPlacement.getValue());
+        this->cardSettings().usercardBadgesActionPlacement.getValue());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
            !this->isTikTok_ && !this->isKick_;
 }
@@ -4321,7 +4287,7 @@ bool UserInfoPopup::userBadgesActionAvailable() const
 bool UserInfoPopup::userPaintsActionAvailable() const
 {
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardPaintsActionPlacement.getValue());
+        this->cardSettings().usercardPaintsActionPlacement.getValue());
     return placement != UsercardActionPlacement::Hidden && !this->isYouTube_ &&
            !this->isTikTok_ && !this->isKick_;
 }
@@ -4370,7 +4336,7 @@ void UserInfoPopup::openSevenTVUser()
 {
     if (this->seventvUserID_.isEmpty())
     {
-        this->refreshSevenTVUserButtonVisibility();
+        this->refreshProfileLinks();
         return;
     }
 
@@ -4391,7 +4357,7 @@ bool UserInfoPopup::crossActionAvailable() const
     auto auth = MoltorinoAuth::resolveModerationToken(
         twitchChannel->roomId(), twitchChannel->getName());
     if (!auth.hasToken() &&
-        getSettings()->showCrossActionsInUnmoderatedChannels)
+        this->cardSettings().showCrossActionsInUnmoderatedChannels)
     {
         auth = MoltorinoAuth::resolveCurrentUserToken();
     }
@@ -4502,10 +4468,10 @@ void UserInfoPopup::refreshUsercardActionPlacements()
 
     this->ui_.usercardLabel->setVisible(
         this->usercardActionAvailable() &&
-        inBar(getSettings()->usercardUsercardActionPlacement));
+        inBar(this->cardSettings().usercardUsercardActionPlacement));
 
     this->ui_.notesActionLabel->setVisible(
-        inBar(getSettings()->usercardNotesActionPlacement));
+        inBar(this->cardSettings().usercardNotesActionPlacement));
     this->ui_.notesActionLabel->setEnabled(this->canEditTargetNotes_);
     this->ui_.notesActionLabel->setToolTip(
         this->canEditTargetNotes_ ? QStringLiteral("Add or edit notes")
@@ -4515,7 +4481,7 @@ void UserInfoPopup::refreshUsercardActionPlacements()
         !this->isKick_ && !this->isYouTube_ && !this->isTikTok_ && !isSelf;
     this->ui_.blockActionLabel->setVisible(
         blockAvailable &&
-        inBar(getSettings()->usercardBlockActionPlacement));
+        inBar(this->cardSettings().usercardBlockActionPlacement));
     this->ui_.blockActionLabel->setEnabled(this->canChangeTargetBlock_);
     this->ui_.blockActionLabel->setText(this->targetBlocked_ ? "Unblock"
                                                              : "Block");
@@ -4526,7 +4492,7 @@ void UserInfoPopup::refreshUsercardActionPlacements()
     const bool localActionAvailable = !isSelf;
     this->ui_.hideActionLabel->setVisible(
         localActionAvailable &&
-        inBar(getSettings()->usercardHideActionPlacement));
+        inBar(this->cardSettings().usercardHideActionPlacement));
     this->ui_.hideActionLabel->setText(this->targetLocallyHidden_ ? "Unhide"
                                                                  : "Hide");
     this->ui_.hideActionLabel->setToolTip(
@@ -4536,7 +4502,7 @@ void UserInfoPopup::refreshUsercardActionPlacements()
 
     this->ui_.ignoreHighlightsActionLabel->setVisible(
         localActionAvailable &&
-        inBar(getSettings()->usercardIgnoreHighlightsActionPlacement));
+        inBar(this->cardSettings().usercardIgnoreHighlightsActionPlacement));
     this->ui_.ignoreHighlightsActionLabel->setEnabled(
         this->canChangeTargetHighlightIgnore_);
     this->ui_.ignoreHighlightsActionLabel->setText(
@@ -4551,14 +4517,25 @@ void UserInfoPopup::refreshUsercardActionPlacements()
     const bool crossAvailable = this->crossActionAvailable();
     this->ui_.crossBanActionLabel->setVisible(
         crossAvailable &&
-        inBar(getSettings()->usercardCrossBanActionPlacement));
+        inBar(this->cardSettings().usercardCrossBanActionPlacement));
     this->ui_.crossUnbanActionLabel->setVisible(
         crossAvailable &&
-        inBar(getSettings()->usercardCrossUnbanActionPlacement));
+        inBar(this->cardSettings().usercardCrossUnbanActionPlacement));
     this->ui_.crossBanActionLabel->setToolTip(
         "Ban this user across your configured channels");
     this->ui_.crossUnbanActionLabel->setToolTip(
         "Unban this user across your configured channels");
+}
+
+void UserInfoPopup::refreshMessagesButton()
+{
+    this->ui_.messagesLabel->setVisible(std::ranges::any_of(
+        std::array{this->ui_.commentsLabel, this->ui_.userlogsLabel,
+                   this->ui_.rolesLabel, this->ui_.badgesLabel,
+                   this->ui_.paintsLabel},
+        [](const auto *button) {
+            return !button->isHidden();
+        }));
 }
 
 void UserInfoPopup::updateModeratorCommentsAvailability()
@@ -4579,9 +4556,10 @@ void UserInfoPopup::updateModeratorCommentsAvailability()
     }
     const bool available = this->moderatorCommentsActionAvailable();
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardCommentsActionPlacement.getValue());
+        this->cardSettings().usercardCommentsActionPlacement.getValue());
     this->ui_.commentsLabel->setVisible(
         available && placement == UsercardActionPlacement::Bar);
+    this->refreshMessagesButton();
     if (!available)
     {
         this->ui_.commentsView->setContext({}, {}, {}, {}, false, false);
@@ -4609,9 +4587,10 @@ void UserInfoPopup::updateUserLogsContext()
         dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
     const bool available = this->userLogsActionAvailable();
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardLogsActionPlacement.getValue());
+        this->cardSettings().usercardLogsActionPlacement.getValue());
     this->ui_.userlogsLabel->setVisible(
         available && placement == UsercardActionPlacement::Bar);
+    this->refreshMessagesButton();
     this->ui_.logsView->setContext(
         available ? twitchChannel->getName() : QString{},
         available ? this->userName_ : QString{});
@@ -4630,9 +4609,10 @@ void UserInfoPopup::updateUserRolesContext()
     }
     const bool available = this->userRolesActionAvailable();
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardRolesActionPlacement.getValue());
+        this->cardSettings().usercardRolesActionPlacement.getValue());
     this->ui_.rolesLabel->setVisible(
         available && placement == UsercardActionPlacement::Bar);
+    this->refreshMessagesButton();
     this->ui_.rolesView->setContext(available ? this->userId_ : QString{},
                                     available ? this->userName_ : QString{},
                                     this->twitchUserLookupFinished_);
@@ -4654,15 +4634,16 @@ void UserInfoPopup::updateUserBadgesContext()
     }
     const bool available = this->userBadgesActionAvailable();
     const auto placement = usercardActionPlacement(
-        getSettings()->usercardBadgesActionPlacement.getValue());
+        this->cardSettings().usercardBadgesActionPlacement.getValue());
     this->ui_.badgesLabel->setVisible(
         available && placement == UsercardActionPlacement::Bar);
     const bool paints = this->userPaintsActionAvailable();
     this->ui_.paintsLabel->setVisible(
         paints &&
         usercardActionPlacement(
-            getSettings()->usercardPaintsActionPlacement.getValue()) ==
+            this->cardSettings().usercardPaintsActionPlacement.getValue()) ==
             UsercardActionPlacement::Bar);
+    this->refreshMessagesButton();
     const bool profile = this->hasBadgeHQProfile();
     this->ui_.badgesView->setContext(profile ? this->userName_ : QString{});
     // The global badge count under the chatter count needs the BadgeHQ
@@ -4832,21 +4813,18 @@ void UserInfoPopup::showActivityPage(ActivityPage page)
     const bool logsShown = page == ActivityPage::Logs;
     const bool rolesShown = page == ActivityPage::Roles;
     const bool badgesShown = page == ActivityPage::Badges;
-    this->ui_.commentsLabel->setText(commentsShown ? "Messages" : "Comments");
-    this->ui_.commentsLabel->setToolTip(
-        commentsShown ? "Return to recent messages"
-                      : "View moderator comments");
-    this->ui_.userlogsLabel->setText(logsShown ? "Messages" : "Logs view");
-    this->ui_.userlogsLabel->setToolTip(
-        logsShown ? "Return to recent messages" : "Open logs view");
-    this->ui_.rolesLabel->setText(rolesShown ? "Messages" : "Roles");
-    this->ui_.rolesLabel->setToolTip(
-        rolesShown ? "Return to recent messages" : "View roles and channels");
     const bool paintsShown = page == ActivityPage::Paints;
-    this->ui_.badgesLabel->setText(badgesShown ? "<u>Badges</u>" : "Badges");
-    this->ui_.paintsLabel->setText(paintsShown ? "<u>Paints</u>" : "Paints");
-    this->ui_.paintsLabel->setToolTip(
-        paintsShown ? "Return to recent messages" : "View paint collection");
+    // the open one is underlined
+    const auto mark = [](LabelButton *button, const QString &text, bool open) {
+        button->setText(open ? u"<u>"_s + text + u"</u>"_s : text);
+    };
+    mark(this->ui_.messagesLabel, u"Messages"_s,
+         page == ActivityPage::Messages);
+    mark(this->ui_.commentsLabel, u"Comments"_s, commentsShown);
+    mark(this->ui_.userlogsLabel, u"Logs view"_s, logsShown);
+    mark(this->ui_.rolesLabel, u"Roles"_s, rolesShown);
+    mark(this->ui_.badgesLabel, u"Badges"_s, badgesShown);
+    mark(this->ui_.paintsLabel, u"Paints"_s, paintsShown);
     this->ui_.badgehqLook->setOpenSection(
         badgesShown ? std::optional(this->ui_.badgesView->section())
                     : std::nullopt);
@@ -4873,8 +4851,6 @@ void UserInfoPopup::showActivityPage(ActivityPage page)
         this->heightBeforeBadges_ = 0;
         this->heightWithBadges_ = 0;
     }
-    this->ui_.badgesLabel->setToolTip(
-        badgesShown ? "Return to recent messages" : "View badge collection");
 
     if (commentsShown)
     {
@@ -5080,7 +5056,7 @@ void UserInfoPopup::resetUsercardMessageLoader()
     this->usercardMessagesLoading_ = false;
     this->usercardMessagesHasNextPage_ = true;
     this->usercardMessagesLazyLoadEnabled_ =
-        getSettings()->alwaysLoadMoreUsercardMessages;
+        this->cardSettings().alwaysLoadMoreUsercardMessages;
     this->usercardMessagesAuthRequired_ = false;
     this->usercardMessagesChannel_.reset();
     this->refreshConnection_.reset();
@@ -5118,10 +5094,11 @@ void UserInfoPopup::updateLoadMoreMessagesButton()
         return;
     }
 
-    const bool canLoad = getSettings()->showUsercardLoadMoreMessagesButton &&
-                         this->canLoadMoreUsercardMessages() &&
-                         this->usercardMessagesHasNextPage_ &&
-                         !this->usercardMessagesLazyLoadEnabled_;
+    const bool canLoad =
+        this->cardSettings().showUsercardLoadMoreMessagesButton &&
+        this->canLoadMoreUsercardMessages() &&
+        this->usercardMessagesHasNextPage_ &&
+        !this->usercardMessagesLazyLoadEnabled_;
     button->setVisible(canLoad);
     button->setEnabled(canLoad && !this->usercardMessagesLoading_);
 
@@ -5143,7 +5120,7 @@ void UserInfoPopup::updateLoadMoreMessagesButton()
 
 void UserInfoPopup::maybeStartUsercardMessageAutoLoad()
 {
-    if (!getSettings()->alwaysLoadMoreUsercardMessages ||
+    if (!this->cardSettings().alwaysLoadMoreUsercardMessages ||
         !this->canLoadMoreUsercardMessages() ||
         !this->usercardMessagesHasNextPage_)
     {
@@ -5361,13 +5338,13 @@ void UserInfoPopup::updateUserData()
         }
 
         // this can occur when the account doesn't exist.
-        if (getSettings()->showUsercardFollowerCount)
+        if (this->cardSettings().showUsercardFollowerCount)
         {
             this->ui_.followerCountLabel->setText(
                 TEXT_FOLLOWERS.arg(TEXT_UNAVAILABLE));
             this->ui_.followerCountLabel->setVisible(true);
         }
-        if (getSettings()->showUsercardCreatedDate)
+        if (this->cardSettings().showUsercardCreatedDate)
         {
             this->ui_.createdDateLabel->setText(
                 TEXT_CREATED.arg(TEXT_UNAVAILABLE));
@@ -5380,20 +5357,20 @@ void UserInfoPopup::updateUserData()
         this->ui_.userIDLabel->setProperty("copy-text",
                                            TEXT_UNAVAILABLE.toString());
 
-        if (getSettings()->showUsercardFollowage)
+        if (this->cardSettings().showUsercardFollowage)
         {
             this->ui_.followageLabel->setText({});
         }
-        if (getSettings()->showUsercardSubage)
+        if (this->cardSettings().showUsercardSubage)
         {
             this->ui_.subageLabel->setText({});
         }
-        if (getSettings()->showUsercardChatterCount)
+        if (this->cardSettings().showUsercardChatterCount)
         {
             this->ui_.chatterCountLabel->setText("Chatters: " %
                                                  TEXT_UNAVAILABLE);
         }
-        if (getSettings()->showUsercardLastLive)
+        if (this->cardSettings().showUsercardLastLive)
         {
             this->ui_.lastLiveLabel->setText("Last live: " %
                                              TEXT_UNAVAILABLE);
@@ -5401,16 +5378,14 @@ void UserInfoPopup::updateUserData()
         this->apiUserColor_ = {};
         this->apiUserColorLookupFinished_ = true;
         this->updateUsercardColor();
-        if (getSettings()->showUsercardStatus)
+        if (this->cardSettings().showUsercardStatus)
         {
             this->ui_.statusLabel->setText("Status: " % TEXT_UNAVAILABLE);
         }
 
         this->seventvUserRequestGeneration_++;
         this->seventvUserID_.clear();
-        this->seventvUserLookupInFlight_ = false;
-        this->seventvUserLookupFinished_ = true;
-        this->refreshSevenTVUserButtonVisibility();
+        this->refreshProfileLinks();
         this->twitchUserLookupFinished_ = true;
         this->updateModeratorCommentsAvailability();
         this->updateUserRolesContext();
@@ -5474,7 +5449,7 @@ void UserInfoPopup::updateUserData()
 
         this->setWindowTitle(TEXT_TITLE.arg(
             user.displayName, this->underlyingChannel_->getName()));
-        if (getSettings()->showUsercardCreatedDate)
+        if (this->cardSettings().showUsercardCreatedDate)
         {
             auto createdAt =
                 QDateTime::fromString(user.createdAt, Qt::ISODateWithMs);
@@ -5495,23 +5470,20 @@ void UserInfoPopup::updateUserData()
             getSettings()->streamerModeHideUsercardAvatars)
         {
             this->ui_.avatarButton->setPixmap(getResources().streamerMode);
-            if (getSettings()->showSevenTVUsercardButton)
-            {
-                this->loadSevenTVAvatar(user.id, false, false);
-            }
+            this->loadSevenTVAvatar(user.id, false, false);
         }
         else
         {
             this->loadAvatar(user.id, user.profileImageUrl, false);
         }
 
-        if (getSettings()->showUsercardFollowerCount)
+        if (this->cardSettings().showUsercardFollowerCount)
         {
             getHelix()->getChannelFollowers(
                 user.id,
                 [this, isCurrentRequest](const auto &followers) {
                     if (!isCurrentRequest() ||
-                        !getSettings()->showUsercardFollowerCount)
+                        !this->cardSettings().showUsercardFollowerCount)
                     {
                         return;
                     }
@@ -5562,7 +5534,7 @@ void UserInfoPopup::updateUserData()
         if (type == Channel::Type::Twitch)
         {
             this->loadTwitchFollowage();
-            if (getSettings()->showUsercardSubage)
+            if (this->cardSettings().showUsercardSubage)
             {
                 getIvr()->getSubage(
                     this->userName_, this->underlyingChannel_->getName(),
@@ -5572,7 +5544,7 @@ void UserInfoPopup::updateUserData()
                             return;
                         }
 
-                        if (!getSettings()->showUsercardSubage)
+                        if (!this->cardSettings().showUsercardSubage)
                         {
                             return;
                         }
@@ -5591,12 +5563,14 @@ void UserInfoPopup::updateUserData()
                                 QString("Tier %1 - Subscribed for %2 months")
                                     .arg(subageInfo.subTier)
                                     .arg(subageInfo.totalSubMonths);
-                            if (getSettings()->showUsercardSubageRelativeTime)
+                            if (this->cardSettings()
+                                    .showUsercardSubageRelativeTime)
                             {
                                 subageText += formatUsercardYearsMonths(
                                     subageInfo.totalSubMonths);
                             }
-                            if (getSettings()->showUsercardSubGiftSource &&
+                            if (this->cardSettings()
+                                    .showUsercardSubGiftSource &&
                                 subageInfo.isGifted)
                             {
                                 if (subageInfo.giftIsAnonymous ||
@@ -5621,7 +5595,8 @@ void UserInfoPopup::updateUserData()
                             auto subageText =
                                 QString("Previously subscribed for %1 months")
                                     .arg(subageInfo.totalSubMonths);
-                            if (getSettings()->showUsercardSubageRelativeTime)
+                            if (this->cardSettings()
+                                    .showUsercardSubageRelativeTime)
                             {
                                 subageText += formatUsercardYearsMonths(
                                     subageInfo.totalSubMonths);
@@ -5644,7 +5619,7 @@ void UserInfoPopup::updateUserData()
                             return;
                         }
 
-                        if (getSettings()->showUsercardSubage)
+                        if (this->cardSettings().showUsercardSubage)
                         {
                             this->ui_.subageLabel->setText({});
                             this->ui_.subageRow->hide();
@@ -5669,12 +5644,12 @@ void UserInfoPopup::updateUserData()
                         return;
                     }
 
-                    if (getSettings()->showUsercardChatterCount)
+                    if (this->cardSettings().showUsercardChatterCount)
                     {
                         this->ui_.chatterCountLabel->setText(
                             "Chatters: " % TEXT_UNAVAILABLE);
                     }
-                    if (getSettings()->showUsercardLastLive)
+                    if (this->cardSettings().showUsercardLastLive)
                     {
                         this->ui_.lastLiveLabel->setText("Last live: " %
                                                          TEXT_UNAVAILABLE);
@@ -5682,7 +5657,7 @@ void UserInfoPopup::updateUserData()
                     this->apiUserColor_ = {};
                     this->apiUserColorLookupFinished_ = true;
                     this->updateUsercardColor();
-                    if (getSettings()->showUsercardStatus)
+                    if (this->cardSettings().showUsercardStatus)
                     {
                         this->ui_.statusLabel->setText("Status: " %
                                                        TEXT_UNAVAILABLE);
@@ -5822,9 +5797,7 @@ void UserInfoPopup::loadAvatar(const QString &userID, const QString &pictureURL,
             .execute();
     }
 
-    if (allowSevenTVLookup &&
-        (getSettings()->displaySevenTVAnimatedProfile ||
-         getSettings()->showSevenTVUsercardButton))
+    if (allowSevenTVLookup)
     {
         this->loadSevenTVAvatar(userID, isKick);
     }
@@ -5837,9 +5810,7 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick,
     if (userID.isEmpty())
     {
         this->seventvUserID_.clear();
-        this->seventvUserLookupInFlight_ = false;
-        this->seventvUserLookupFinished_ = true;
-        this->refreshSevenTVUserButtonVisibility();
+        this->refreshProfileLinks();
         return;
     }
 
@@ -5854,9 +5825,7 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick,
     if (cachedUserID != nullptr)
     {
         this->seventvUserID_ = *cachedUserID;
-        this->seventvUserLookupInFlight_ = false;
-        this->seventvUserLookupFinished_ = true;
-        this->refreshSevenTVUserButtonVisibility();
+        this->refreshProfileLinks();
 
         if (!needsAvatar || this->seventvUserID_.isEmpty())
         {
@@ -5866,9 +5835,7 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick,
     else
     {
         this->seventvUserID_.clear();
-        this->seventvUserLookupInFlight_ = true;
-        this->seventvUserLookupFinished_ = false;
-        this->refreshSevenTVUserButtonVisibility();
+        this->refreshProfileLinks();
     }
 
     NetworkRequest(fmt.arg(userID))
@@ -5892,9 +5859,7 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick,
                 sevenTVUserIDCache().insert(
                     cacheKey, new QString(this->seventvUserID_));
             }
-            this->seventvUserLookupInFlight_ = false;
-            this->seventvUserLookupFinished_ = true;
-            this->refreshSevenTVUserButtonVisibility();
+            this->refreshProfileLinks();
 
             if (!allowAvatarDownload ||
                 !getSettings()->displaySevenTVAnimatedProfile)
@@ -5988,9 +5953,7 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick,
             }
 
             this->seventvUserID_.clear();
-            this->seventvUserLookupInFlight_ = false;
-            this->seventvUserLookupFinished_ = true;
-            this->refreshSevenTVUserButtonVisibility();
+            this->refreshProfileLinks();
         })
         .execute();
 }
@@ -6089,13 +6052,13 @@ void UserInfoPopup::updateKickUserData()
 
     auto onChannelFetchFailed = [](UserInfoPopup *self) {
         // this can occur when the account doesn't exist.
-        if (getSettings()->showUsercardFollowerCount)
+        if (self->cardSettings().showUsercardFollowerCount)
         {
             self->ui_.followerCountLabel->setText(
                 TEXT_FOLLOWERS.arg(TEXT_UNAVAILABLE));
             self->ui_.followerCountLabel->setVisible(true);
         }
-        if (getSettings()->showUsercardCreatedDate)
+        if (self->cardSettings().showUsercardCreatedDate)
         {
             self->ui_.createdDateLabel->setText(
                 TEXT_CREATED.arg(TEXT_UNAVAILABLE));
@@ -6113,9 +6076,7 @@ void UserInfoPopup::updateKickUserData()
 
         self->seventvUserRequestGeneration_++;
         self->seventvUserID_.clear();
-        self->seventvUserLookupInFlight_ = false;
-        self->seventvUserLookupFinished_ = true;
-        self->refreshSevenTVUserButtonVisibility();
+        self->refreshProfileLinks();
     };
     auto onChannelFetched = [](UserInfoPopup *self,
                                const KickPrivateChannelInfo &channel) {
@@ -6152,7 +6113,7 @@ void UserInfoPopup::updateKickUserData()
 
         self->setWindowTitle(TEXT_TITLE.arg(
             channel.user.username, self->underlyingChannel_->getName()));
-        if (getSettings()->showUsercardCreatedDate)
+        if (self->cardSettings().showUsercardCreatedDate)
         {
             self->ui_.createdDateLabel->setText(TEXT_CREATED.arg(
                 channel.chatroom.createdAt.toLocalTime().date().toString(
@@ -6171,10 +6132,7 @@ void UserInfoPopup::updateKickUserData()
             getSettings()->streamerModeHideUsercardAvatars)
         {
             self->ui_.avatarButton->setPixmap(getResources().streamerMode);
-            if (getSettings()->showSevenTVUsercardButton)
-            {
-                self->loadSevenTVAvatar(userIDStr, true, false);
-            }
+            self->loadSevenTVAvatar(userIDStr, true, false);
         }
         else
         {
@@ -6205,7 +6163,7 @@ void UserInfoPopup::updateKickUserData()
                 });
         }
 
-        if (getSettings()->showUsercardFollowerCount)
+        if (self->cardSettings().showUsercardFollowerCount)
         {
             self->ui_.followerCountLabel->setText(
                 TEXT_FOLLOWERS.arg(localizeNumbers(channel.followersCount)));
@@ -6263,12 +6221,12 @@ void UserInfoPopup::updateKickUserData()
                     self->setFollowage(
                         res->followingSince.value_or(QDateTime{}));
 
-                    if (getSettings()->showUsercardSubage &&
+                    if (self->cardSettings().showUsercardSubage &&
                         res->subscriptionMonths)
                     {
                         auto subageText = QString("Subscribed for %1 months")
                                               .arg(*res->subscriptionMonths);
-                        if (getSettings()->showUsercardSubageRelativeTime)
+                        if (self->cardSettings().showUsercardSubageRelativeTime)
                         {
                             subageText += formatUsercardYearsMonths(
                                 *res->subscriptionMonths);
@@ -6278,7 +6236,7 @@ void UserInfoPopup::updateKickUserData()
                         self->ui_.subageRow->setVisible(true);
                         self->ui_.subageIcon->setVisible(true);
                     }
-                    else if (getSettings()->showUsercardSubage)
+                    else if (self->cardSettings().showUsercardSubage)
                     {
                         self->ui_.subageLabel->setText({});
                         self->ui_.subageRow->hide();
@@ -6519,7 +6477,7 @@ QString UserInfoPopup::showProfilePictureContextMenu()
 
 bool UserInfoPopup::canShowRoleManagementMenu() const
 {
-    if (!getSettings()->showUsercardRoleManagementMenu || this->isKick_ ||
+    if (!this->cardSettings().showUsercardRoleManagementMenu || this->isKick_ ||
         this->isYouTube_ || this->isTikTok_ || this->userName_.isEmpty() ||
         !this->underlyingChannel_)
     {
@@ -6695,17 +6653,18 @@ void UserInfoPopup::updateUsercardStatusIcons()
 
 void UserInfoPopup::setFollowage(const QDateTime &followedAt)
 {
-    const bool visible = getSettings()->showUsercardFollowage &&
-                         followedAt.isValid();
+    const bool visible =
+        this->cardSettings().showUsercardFollowage && followedAt.isValid();
     const bool changed = visible != !this->ui_.followageRow->isHidden();
     this->ui_.followageLabel->setText({});
     this->ui_.followageLabel->setToolTip({});
     if (visible)
     {
         const auto date = followedAt.date();
-        const auto relative = getSettings()->showUsercardFollowageRelativeTime
-                                  ? formatUsercardFollowRelativeTime(date)
-                                  : QString{};
+        const auto relative =
+            this->cardSettings().showUsercardFollowageRelativeTime
+                ? formatUsercardFollowRelativeTime(date)
+                : QString{};
         this->ui_.followageLabel->setText(
             "Following since " + date.toString(Qt::ISODate) + relative);
         this->ui_.followageLabel->setToolTip(
@@ -6735,7 +6694,7 @@ void UserInfoPopup::loadTwitchFollowage(bool onlyIfChanged)
         this->setFollowage({});
     };
     auto *channel = dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
-    if (!getSettings()->showUsercardFollowage || !channel ||
+    if (!this->cardSettings().showUsercardFollowage || !channel ||
         channel->roomId().isEmpty() || this->userId_.isEmpty())
     {
         clear();
@@ -6799,16 +6758,16 @@ void UserInfoPopup::resetUsercardInfoRows()
         return;
     }
 
-    auto *settings = getSettings();
+    const auto &settings = this->cardSettings();
     const bool showTwitchProfileRows = !this->isKick_;
 
     this->ui_.followerCountLabel->setText(TEXT_FOLLOWERS.arg(""));
     this->ui_.followerCountLabel->setVisible(
-        settings->showUsercardFollowerCount);
+        settings.showUsercardFollowerCount);
 
     this->ui_.createdDateLabel->setText(TEXT_CREATED.arg(""));
     this->ui_.createdDateLabel->setToolTip({});
-    this->ui_.createdDateLabel->setVisible(settings->showUsercardCreatedDate);
+    this->ui_.createdDateLabel->setVisible(settings.showUsercardCreatedDate);
 
     this->ui_.followageLabel->setText({});
     this->ui_.followageLabel->setToolTip({});
@@ -6820,15 +6779,15 @@ void UserInfoPopup::resetUsercardInfoRows()
     this->ui_.subageIcon->setVisible(false);
 
     this->ui_.chatterCountLabel->setText("Chatters: ...");
-    this->ui_.chatterCountLabel->setVisible(
-        showTwitchProfileRows && settings->showUsercardChatterCount);
+    this->ui_.chatterCountLabel->setVisible(showTwitchProfileRows &&
+                                            settings.showUsercardChatterCount);
     this->ui_.lastLiveLabel->setText("Last live: 0000-00-00");
     this->ui_.lastLiveLabel->setToolTip({});
-    this->ui_.lastLiveLabel->setVisible(
-        showTwitchProfileRows && settings->showUsercardLastLive);
+    this->ui_.lastLiveLabel->setVisible(showTwitchProfileRows &&
+                                        settings.showUsercardLastLive);
     this->ui_.statusLabel->setText("Status: ...");
     this->ui_.statusLabel->setVisible(showTwitchProfileRows &&
-                                      settings->showUsercardStatus);
+                                      settings.showUsercardStatus);
     this->ui_.bannedAvatarLabel->hide();
 
     this->updateUsercardColor();
@@ -6844,7 +6803,8 @@ void UserInfoPopup::updateUsercardColor()
         ->setUserColor(color);
 
     const bool visible = !this->isYouTube_ && !this->isTikTok_ &&
-                         !this->isKick_ && getSettings()->showUsercardColor;
+                         !this->isKick_ &&
+                         this->cardSettings().showUsercardColor;
     this->ui_.userColorRow->setVisible(visible);
     if (visible && color.isValid())
     {
@@ -6878,7 +6838,7 @@ void UserInfoPopup::loadIvrBanner(const QString &bannerUrl)
     this->ui_.ivrBanner->setPixmap(QPixmap{});
     this->ui_.ivrBanner->hide();
 
-    if (!getSettings()->showUsercardBanners ||
+    if (!this->cardSettings().showUsercardBanners ||
         (getApp()->getStreamerMode()->isEnabled() &&
          getSettings()->streamerModeHideUsercardBanners))
     {
@@ -6932,7 +6892,7 @@ void UserInfoPopup::loadIvrBanner(const QString &bannerUrl)
 
 void UserInfoPopup::applyIvrUserProfile(const IvrUserProfile &profile)
 {
-    auto *settings = getSettings();
+    const auto &settings = this->cardSettings();
 
     this->ui_.bannedAvatarLabel->setVisible(profile.banned);
 
@@ -6942,7 +6902,7 @@ void UserInfoPopup::applyIvrUserProfile(const IvrUserProfile &profile)
     this->apiUserColorLookupFinished_ = true;
     this->updateUsercardColor();
 
-    if (settings->showUsercardChatterCount)
+    if (settings.showUsercardChatterCount)
     {
         this->ui_.chatterCountLabel->setText(profile.chatterCount
                                                  ? "Chatters: " +
@@ -6953,7 +6913,7 @@ void UserInfoPopup::applyIvrUserProfile(const IvrUserProfile &profile)
         this->ui_.chatterCountLabel->setVisible(true);
     }
 
-    if (settings->showUsercardLastLive)
+    if (settings.showUsercardLastLive)
     {
         const auto lastLive = formatIvrDate(profile.lastBroadcastStartedAt);
         if (lastLive.isEmpty())
@@ -6975,7 +6935,7 @@ void UserInfoPopup::applyIvrUserProfile(const IvrUserProfile &profile)
         this->ui_.lastLiveLabel->setVisible(true);
     }
 
-    if (settings->showUsercardStatus)
+    if (settings.showUsercardStatus)
     {
         this->ui_.statusLabel->setText("Status: " +
                                        formatUsercardStatus(profile));
@@ -6983,47 +6943,13 @@ void UserInfoPopup::applyIvrUserProfile(const IvrUserProfile &profile)
     }
 }
 
-void UserInfoPopup::refreshSevenTVUserButtonVisibility()
+void UserInfoPopup::refreshProfileLinks()
 {
-    if (this->ui_.sevenTVUserLabel == nullptr)
-    {
-        return;
-    }
-    if (this->isYouTube_ || this->isTikTok_)
-    {
-        this->ui_.sevenTVUserLabel->hide();
-        return;
-    }
-
-    const bool settingEnabled = getSettings()->showSevenTVUsercardButton;
-    const auto placement = usercardActionPlacement(
-        getSettings()->usercardSevenTVActionPlacement.getValue());
-    const bool hasSevenTVUser = !this->seventvUserID_.isEmpty();
-    const bool lookupPending =
-        !this->seventvUserLookupFinished_ && !hasSevenTVUser;
-    const bool shouldShow =
-        settingEnabled && placement == UsercardActionPlacement::Bar &&
-        (lookupPending || hasSevenTVUser);
-
-    this->ui_.sevenTVUserLabel->setVisible(shouldShow);
-    this->ui_.sevenTVUserLabel->setEnabled(settingEnabled && hasSevenTVUser);
-
-    if (hasSevenTVUser)
-    {
-        this->ui_.sevenTVUserLabel->setToolTip("Open 7TV profile");
-    }
-    else if (this->seventvUserLookupInFlight_)
-    {
-        this->ui_.sevenTVUserLabel->setToolTip("Checking 7TV profile...");
-    }
-    else if (this->seventvUserLookupFinished_)
-    {
-        this->ui_.sevenTVUserLabel->setToolTip("No 7TV profile found");
-    }
-    else
-    {
-        this->ui_.sevenTVUserLabel->setToolTip("7TV profile not loaded yet");
-    }
+    const bool other = this->isYouTube_ || this->isTikTok_;
+    this->ui_.twitchLink->setVisible(!other && !this->isKick_ &&
+                                     !this->userName_.isEmpty());
+    this->ui_.sevenTVLink->setVisible(!other &&
+                                      !this->seventvUserID_.isEmpty());
 }
 
 void UserInfoPopup::resetNameHistory()
@@ -7076,7 +7002,7 @@ void UserInfoPopup::updateNameHistoryButton()
         return;
     }
 
-    const bool canShow = getSettings()->showUsercardNameHistoryButton &&
+    const bool canShow = this->cardSettings().showUsercardNameHistoryButton &&
                          !this->isKick_ && !this->isYouTube_ &&
                          !this->isTikTok_ && !this->userName_.isEmpty();
     this->ui_.nameHistoryButton->setVisible(canShow);
@@ -7286,15 +7212,18 @@ void UserInfoPopup::updateIdentityStripVisibility()
         return;
     }
 
+    this->ui_.badgehqLook->setShowBadges(
+        this->cardSettings().showUsercardBadges);
+
     const auto *badges =
         static_cast<UsercardBadgeStrip *>(this->ui_.identityBadges);
     const auto *paint =
         static_cast<UsercardPaintButton *>(this->ui_.identityPaint);
-    const bool badgesVisible =
-        getSettings()->showUsercardBadges && !badges->empty() &&
-        !this->ui_.badgehqLook->isVisibleTo(this);
+    const bool badgesVisible = this->cardSettings().showUsercardBadges &&
+                               !badges->empty() &&
+                               !this->ui_.badgehqLook->isVisibleTo(this);
     const bool paintVisible = !this->isYouTube_ && !this->isTikTok_ &&
-                              getSettings()->showUsercardSevenTVPaint &&
+                              this->cardSettings().showUsercardSevenTVPaint &&
                               paint->paint() != nullptr;
     this->ui_.identityBadgeRow->setVisible(badgesVisible);
     this->ui_.identityPaintRow->setVisible(paintVisible);
@@ -7306,13 +7235,14 @@ void UserInfoPopup::refreshIdentityBadges()
 {
     auto *strip = static_cast<UsercardBadgeStrip *>(this->ui_.identityBadges);
     std::vector<UsercardBadgeStrip::Badge> badges;
-    const bool collectBadges = getSettings()->showUsercardBadges;
-    const bool needsPaintColor = !this->isYouTube_ && !this->isTikTok_ &&
-                                 getSettings()->showUsercardSevenTVPaint &&
-                                 getSettings()->displaySevenTVPaints;
+    const bool collectBadges = this->cardSettings().showUsercardBadges;
+    const bool needsPaintColor =
+        !this->isYouTube_ && !this->isTikTok_ &&
+        this->cardSettings().showUsercardSevenTVPaint &&
+        getSettings()->displaySevenTVPaints;
     const bool needsMessageColor = !this->isYouTube_ && !this->isTikTok_ &&
                                    !this->isKick_ &&
-                                   getSettings()->showUsercardColor;
+                                   this->cardSettings().showUsercardColor;
 
     MessagePtr identityMessage = this->identityMessageFallback_;
     if ((collectBadges || needsPaintColor || needsMessageColor) &&
@@ -7366,12 +7296,9 @@ void UserInfoPopup::refreshIdentityBadges()
 
     if (collectBadges && identityMessage)
     {
-        const bool allBadges = getSettings()->badgehqUsercardAllBadges;
+        // the way they set them up, whatever is off in chat
         auto wordFlags = getApp()->getWindows()->getWordFlags();
-        if (allBadges)
-        {
-            wordFlags.set(MessageElementFlag::Badges);
-        }
+        wordFlags.set(MessageElementFlag::Badges);
         const auto appendBadge = [&badges, &wordFlags](
                                      const EmotePtr &emote,
                                      MessageElementFlag flag,
@@ -7548,8 +7475,7 @@ void UserInfoPopup::refreshIdentityBadges()
                         .login = identityMessage->loginName,
                     };
                     for (const auto &badge :
-                         resolveChatBadges(*badgehqBadges, user, extra,
-                                           allBadges))
+                         resolveChatBadges(*badgehqBadges, user, extra, true))
                     {
                         if (badge.provider == u"twitch")
                         {
@@ -7704,7 +7630,7 @@ void UserInfoPopup::refreshIdentityPaint()
         static_cast<UsercardPaintButton *>(this->ui_.identityPaint);
     std::shared_ptr<Paint> paint;
     if (!this->isYouTube_ && !this->isTikTok_ &&
-        getSettings()->showUsercardSevenTVPaint &&
+        this->cardSettings().showUsercardSevenTVPaint &&
         getSettings()->displaySevenTVPaints && !this->userName_.isEmpty())
     {
         paint = getApp()->getSeventvPaints()->getPaint(
@@ -7780,9 +7706,8 @@ void UserInfoPopup::refreshFollowButton()
     const auto account = getApp()->getAccounts()->twitch.getCurrent();
     const auto actionAuth = MoltorinoAuth::resolveSelectedUserToken();
     const bool available =
-        getSettings()->showFollowButtonInUsercard && !this->isKick_ &&
-        account &&
-        !account->isAnon() && !this->userId_.isEmpty() &&
+        this->cardSettings().showFollowButtonInUsercard && !this->isKick_ &&
+        account && !account->isAnon() && !this->userId_.isEmpty() &&
         !this->userName_.isEmpty() && account->getUserId() != this->userId_ &&
         actionAuth.hasToken();
     button->setVisible(available);
@@ -8055,7 +7980,7 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
     };
 
     if (usercardActionPlacement(
-            getSettings()->usercardCommentsActionPlacement.getValue()) ==
+            this->cardSettings().usercardCommentsActionPlacement.getValue()) ==
             UsercardActionPlacement::Menu &&
         this->moderatorCommentsActionAvailable())
     {
@@ -8064,7 +7989,7 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
         });
     }
     if (usercardActionPlacement(
-            getSettings()->usercardLogsActionPlacement.getValue()) ==
+            this->cardSettings().usercardLogsActionPlacement.getValue()) ==
             UsercardActionPlacement::Menu &&
         this->userLogsActionAvailable())
     {
@@ -8073,7 +7998,7 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
         });
     }
     if (usercardActionPlacement(
-            getSettings()->usercardRolesActionPlacement.getValue()) ==
+            this->cardSettings().usercardRolesActionPlacement.getValue()) ==
             UsercardActionPlacement::Menu &&
         this->userRolesActionAvailable())
     {
@@ -8082,7 +8007,7 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
         });
     }
     if (usercardActionPlacement(
-            getSettings()->usercardBadgesActionPlacement.getValue()) ==
+            this->cardSettings().usercardBadgesActionPlacement.getValue()) ==
             UsercardActionPlacement::Menu &&
         this->userBadgesActionAvailable())
     {
@@ -8091,7 +8016,7 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
         });
     }
     if (usercardActionPlacement(
-            getSettings()->usercardPaintsActionPlacement.getValue()) ==
+            this->cardSettings().usercardPaintsActionPlacement.getValue()) ==
             UsercardActionPlacement::Menu &&
         this->userPaintsActionAvailable())
     {
@@ -8099,19 +8024,6 @@ void UserInfoPopup::appendPlacedUsercardActions(QMenu *menu)
             this->toggleUserPaints();
         });
     }
-    if (usercardActionPlacement(
-            getSettings()->usercardSevenTVActionPlacement.getValue()) ==
-            UsercardActionPlacement::Menu &&
-        getSettings()->showSevenTVUsercardButton &&
-        !this->seventvUserID_.isEmpty())
-    {
-        menu->addAction("Open &7TV profile", this,
-                        this->actionForCurrentTarget([this] {
-                            this->openSevenTVUser();
-                        }));
-        addedAction = true;
-    }
-
     if (addedAction)
     {
         menu->addSeparator();
@@ -8174,7 +8086,7 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
     }
 
     bool addedLocalAction = false;
-    if (inMenu(getSettings()->usercardNotesActionPlacement))
+    if (inMenu(this->cardSettings().usercardNotesActionPlacement))
     {
         auto *notes = menu->addAction(
             "Add or edit &notes", this, this->actionForCurrentTarget([this] {
@@ -8183,8 +8095,9 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
         notes->setEnabled(this->canEditTargetNotes_);
         addedLocalAction = true;
     }
-    if (inMenu(getSettings()->usercardBlockActionPlacement) && !this->isKick_ &&
-        !this->isYouTube_ && !this->isTikTok_ && !this->isTargetCurrentUser())
+    if (inMenu(this->cardSettings().usercardBlockActionPlacement) &&
+        !this->isKick_ && !this->isYouTube_ && !this->isTikTok_ &&
+        !this->isTargetCurrentUser())
     {
         auto *block = menu->addAction("&Block user");
         block->setCheckable(true);
@@ -8198,7 +8111,7 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
     }
     if (!this->isTargetCurrentUser())
     {
-        if (inMenu(getSettings()->usercardHideActionPlacement))
+        if (inMenu(this->cardSettings().usercardHideActionPlacement))
         {
             auto *hide = menu->addAction("Hide user in &BadgeHQ Chatterino");
             hide->setCheckable(true);
@@ -8212,7 +8125,8 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
                              }));
             addedLocalAction = true;
         }
-        if (inMenu(getSettings()->usercardIgnoreHighlightsActionPlacement))
+        if (inMenu(
+                this->cardSettings().usercardIgnoreHighlightsActionPlacement))
         {
             auto *ignore = menu->addAction("Ignore &highlights");
             ignore->setCheckable(true);
@@ -8236,9 +8150,9 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
     }
 
     const bool showCrossBan =
-        inMenu(getSettings()->usercardCrossBanActionPlacement);
+        inMenu(this->cardSettings().usercardCrossBanActionPlacement);
     const bool showCrossUnban =
-        inMenu(getSettings()->usercardCrossUnbanActionPlacement);
+        inMenu(this->cardSettings().usercardCrossUnbanActionPlacement);
     if (this->crossActionAvailable() && (showCrossBan || showCrossUnban))
     {
         if (addedLocalAction)
@@ -8262,7 +8176,7 @@ std::unique_ptr<QMenu> UserInfoPopup::createUserActionsMenu()
     }
 
     if (usercardActionPlacement(
-            getSettings()->usercardUsercardActionPlacement.getValue()) ==
+            this->cardSettings().usercardUsercardActionPlacement.getValue()) ==
             UsercardActionPlacement::Menu &&
         this->usercardActionAvailable())
     {
@@ -8514,7 +8428,7 @@ void UserInfoPopup::setYouTubeData(const MessagePtr &message,
     this->ui_.notesPreview->hide();
     this->ui_.switchAvatars->hide();
     this->updateUserLogsContext();
-    this->ui_.sevenTVUserLabel->hide();
+    this->refreshProfileLinks();
     this->updateUserRolesContext();
     this->updateUserBadgesContext();
     this->ui_.usercardLabel->setText("YouTube");
@@ -8659,7 +8573,7 @@ void UserInfoPopup::setTikTokData(const TikTokAuthor &author,
     this->identityMessageFallback_ = identity.release();
     this->ui_.identityPaintRow->hide();
     this->ui_.switchAvatars->hide();
-    this->ui_.sevenTVUserLabel->hide();
+    this->refreshProfileLinks();
     this->ui_.usercardLabel->setText("TikTok");
     this->ui_.usercardLabel->setToolTip("Open TikTok profile");
     this->updateUserLogsContext();

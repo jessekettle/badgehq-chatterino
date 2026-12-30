@@ -267,15 +267,12 @@ protected:
 
         const auto view =
             this->parentWidget()->rect().translated(-this->pos());
-        const bool fades = getSettings()->badgehqFadeUsercards;
 
         if (this->loading_)
         {
             const auto secs = static_cast<double>(this->clock_.elapsed()) / 1000;
             const auto way =
-                fades ? 0.5 - (0.5 * std::cos(secs * 2 * std::numbers::pi /
-                                              1.6))
-                      : 0.5;
+                0.5 - (0.5 * std::cos(secs * 2 * std::numbers::pi / 1.6));
             painter.setOpacity(0.55 + (0.45 * way));
             const auto bar = this->px(14);
             auto colour = this->textColor_;
@@ -300,7 +297,7 @@ protected:
         for (size_t i = 0; i < this->sections_.size(); i++)
         {
             moving |= this->paintSection(painter, this->sections_[i],
-                                         this->tops_[i], view, fades);
+                                         this->tops_[i], view);
         }
         this->setMoving(moving);
     }
@@ -326,7 +323,7 @@ private:
 
     /// True while badges are still fading in
     bool paintSection(QPainter &painter, const Section &section, int top,
-                      const QRect &view, bool fades)
+                      const QRect &view)
     {
         const auto margin = this->px(LOGICAL_MARGIN);
         const auto count = QLocale().toString(
@@ -388,7 +385,7 @@ private:
             }
             if (state.arrived < 0)
             {
-                state.arrived = state.waited && fades ? now : now - FADE_MS;
+                state.arrived = state.waited ? now : now - FADE_MS;
             }
             const auto shown =
                 std::min(1.0, static_cast<double>(now - state.arrived) /
@@ -545,7 +542,7 @@ private:
         {
             this->setMinimumHeight(height);
         }
-        this->setMoving(this->loading_ && getSettings()->badgehqFadeUsercards);
+        this->setMoving(this->loading_);
         this->update();
     }
 

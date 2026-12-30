@@ -18,6 +18,7 @@
 #include "widgets/settingspages/AccountsPage.hpp"
 #include "widgets/settingspages/BackupSharingPage.hpp"
 #include "widgets/settingspages/BadgeHQPage.hpp"
+#include "widgets/settingspages/BadgeProvidersPage.hpp"
 #include "widgets/settingspages/CommandPage.hpp"
 #include "widgets/settingspages/CustomizationPage.hpp"
 #include "widgets/settingspages/ExternalToolsPage.hpp"
@@ -245,7 +246,8 @@ void SettingsDialog::addTabs()
     this->addTab([]{return new GeneralPage;},          "General",        ":/settings/about.svg", SettingsTabId::General, 0.88F);
     this->addTab([]{return new CustomizationPage;},    "Customization",  ":/settings/customization.svg", SettingsTabId::Customization, 1.09F);
     this->addTab([]{return new MoltorinoPage;},        "Moltorino",      ":/settings/moltorino.svg", SettingsTabId::Moltorino, 0.90F);
-    this->addTab([]{return new BadgeHQPage;},          "BadgeHQ",        ":/settings/badgehq.svg", {}, 0.95F);
+    this->addTab([]{return new BadgeHQPage;},          "BadgeHQ",        ":/settings/badgehq.svg", SettingsTabId::BadgeHQ, 0.95F);
+    this->addTab([]{return new BadgeProvidersPage;},   "Badge providers", ":/settings/badge-providers.svg", {}, 1.00F);
     this->ui_.tabContainer->addSpacing(16);
     this->addTab([]{return new AccountsPage;},         "Accounts",       ":/settings/accounts.svg", SettingsTabId::Accounts, 1.06F);
     this->addTab([]{return new NicknamesPage;},        "Nicknames",      ":/settings/nicknames.svg", {}, 1.12F);
@@ -342,6 +344,20 @@ void SettingsDialog::selectTab(SettingsTabId id)
     }
 
     this->selectTab(t);
+}
+
+void SettingsDialog::showUsercards(SettingsTabId id)
+{
+    this->selectTab(id);
+    auto *page = this->tab(id)->page();
+    if (auto *badgehq = dynamic_cast<BadgeHQPage *>(page))
+    {
+        badgehq->showUsercards();
+    }
+    else if (auto *moltorino = dynamic_cast<MoltorinoPage *>(page))
+    {
+        moltorino->showUsercards();
+    }
 }
 
 SettingsDialogTab *SettingsDialog::tab(SettingsTabId id)

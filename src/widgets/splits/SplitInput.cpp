@@ -21,7 +21,6 @@
 #include "messages/Link.hpp"
 #include "messages/Message.hpp"
 #include "providers/kick/KickChannel.hpp"
-#include "providers/potat/PotatCommands.hpp"
 #include "providers/tiktok/TikTokText.hpp"
 #include "providers/tiktok/TikTokTypes.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -1131,8 +1130,6 @@ SplitInput::SplitInput(QWidget *parent, Split *_chatWidget,
         this->resolvedCommandHint_.reset();
         this->updateCompletionPopup();
     };
-    getSettings()->includePotatCommands.connect(refreshCommandHints,
-                                               this->managedConnections_);
     getSettings()->showEmoteTabCarousel.connect(
         [this](const bool enabled, auto) {
             if (!enabled)
@@ -1151,13 +1148,6 @@ SplitInput::SplitInput(QWidget *parent, Split *_chatWidget,
             this->ui_.emoteTabCompletionCarousel->refreshAppearance();
         },
         this->managedConnections_);
-    getSettings()->showPotatCommandAliases.connect(
-        refreshCommandHints, this->managedConnections_);
-    if (auto *potat = getApp()->getPotatCommands())
-    {
-        this->managedConnections_.managedConnect(potat->commandsUpdated,
-                                                 refreshCommandHints);
-    }
     this->managedConnections_.managedConnect(
         getApp()->getCommands()->items.delayedItemsChanged, refreshCommandHints);
     getSettings()->showOutgoingTranslationButton.connect(
@@ -4161,13 +4151,13 @@ void SplitInput::openOutgoingTranslationMenu()
     if (supportsAutoTranslation && !channelName.isEmpty())
     {
         menu->addSeparator();
-        auto *autoTranslate = menu->addAction("Auto translate incoming (!)");
+        auto *autoTranslate = menu->addAction("Translate this chat");
         autoTranslate->setCheckable(true);
         autoTranslate->setChecked(
             getSettings()->isAutoTranslateChannel(channelName));
         autoTranslate->setToolTip(
-            "Translates incoming messages to the language selected in "
-            "Settings. Fast chats may hit translation rate limits.");
+            "Translates every message as it arrives. Very fast chats can skip "
+            "some. Change the language in Settings > Moltorino > Translation.");
         autoTranslate->setStatusTip(autoTranslate->toolTip());
         menu->setToolTipsVisible(true);
         QObject::connect(
@@ -4360,20 +4350,6 @@ bool SplitInput::updateCommandCompletion(const QString &query, int start,
 
     if (this->commandCompletionSuggestions_.empty())
     {
-        const auto selectedChannel = this->split_->getSelectedChannel();
-        if (query.startsWith(QChar('#')) &&
-            getSettings()->includePotatCommands && selectedChannel != nullptr &&
-            selectedChannel->getType() == Channel::Type::Twitch)
-        {
-            if (auto *potat = getApp()->getPotatCommands();
-                potat != nullptr && potat->commands().empty() &&
-                potat->isLoading())
-            {
-                this->showCommandCompletionStatus(
-                    QStringLiteral("Loading Potat commands…"));
-                return true;
-            }
-        }
         this->resetCommandCompletionSession();
         return false;
     }

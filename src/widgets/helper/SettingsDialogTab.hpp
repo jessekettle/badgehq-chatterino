@@ -24,6 +24,7 @@ enum class SettingsTabId {
     Moderation,
     About,
     Moltorino,
+    BadgeHQ,
     Customization,
     Highlights,
     SettingsManager,

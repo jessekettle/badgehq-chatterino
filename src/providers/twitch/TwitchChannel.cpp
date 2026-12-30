@@ -2685,6 +2685,7 @@ void TwitchChannel::refreshLeadModStatus(bool force)
         getSettings()->hideModActionsOnModUsercards &&
         getSettings()->showModActionsOnModUsercardsAsLeadMod;
     if (!getSettings()->showLeadModRoleButtons &&
+        !getSettings()->badgehqCard.showLeadModRoleButtons &&
         !needsLeadModForUsercardActions)
     {
         return;

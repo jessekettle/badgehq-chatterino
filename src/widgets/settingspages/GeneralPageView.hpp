@@ -131,6 +131,8 @@ public:
     void addStretch();
     void scrollToTop();
     void scrollToWidget(QWidget *widget);
+    /// Puts it at the top
+    void scrollToTitle(QWidget *title);
 
     TitleLabel *addTitle(const QString &text);
     SubtitleLabel *addSubtitle(const QString &text);

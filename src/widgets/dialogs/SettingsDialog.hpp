@@ -48,6 +48,8 @@ class SettingsDialog : public BaseWindow
 public:
     static void showDialog(SettingsDialogPreference preferredTab =
                                SettingsDialogPreference::NoPreference);
+    /// The usercard settings on the Moltorino or BadgeHQ tab
+    void showUsercards(SettingsTabId id);
 
 protected:
     void scaleChangedEvent(float newDpi) override;

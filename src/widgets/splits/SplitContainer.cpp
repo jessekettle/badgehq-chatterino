@@ -51,6 +51,10 @@ SplitContainer::SplitContainer(Notebook *parent)
     this->refreshTabTitle();
 
     this->signalHolder_.managedConnect(
+        getSettings()->autoTranslateChannels.delayedItemsChanged, [this] {
+            this->refreshTabTitle();
+        });
+    this->signalHolder_.managedConnect(
         Split::modifierStatusChanged, [this](auto modifiers) {
             this->layout();
 
@@ -1060,6 +1064,10 @@ void SplitContainer::refreshTabTitle()
         if (channelName.isEmpty())
         {
             continue;
+        }
+        if (getSettings()->translatesChat(*chatWidget->getChannel()))
+        {
+            channelName += " (translate)";
         }
 
         if (!first)

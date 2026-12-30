@@ -11,7 +11,6 @@
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/completion/sources/Helpers.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
-#include "providers/potat/PotatCommands.hpp"
 #include "providers/twitch/TwitchCommon.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/youtube/YouTubeChannel.hpp"
@@ -197,6 +196,66 @@ void addCommand(const QString &command, std::vector<CommandItem> &out,
             .builtIn = useBuiltInUsage,
         });
     }
+}
+
+/// Only Twitch's own are suggested. The rest still work when typed out.
+const QStringList &twitchCommands()
+{
+    static const QStringList commands{
+        "/announce",
+        "/announceblue",
+        "/announcegreen",
+        "/announceorange",
+        "/announcepurple",
+        "/ban",
+        "/block",
+        "/clear",
+        "/color",
+        "/commercial",
+        "/delete",
+        "/disconnect",
+        "/emoteonly",
+        "/emoteonlyoff",
+        "/endpoll",
+        "/followers",
+        "/followersoff",
+        "/help",
+        "/marker",
+        "/me",
+        "/mod",
+        "/mods",
+        "/monitor",
+        "/pin",
+        "/poll",
+        "/prediction",
+        "/raid",
+        "/requests",
+        "/restrict",
+        "/shield",
+        "/shieldoff",
+        "/shoutout",
+        "/slow",
+        "/slowoff",
+        "/subscribers",
+        "/subscribersoff",
+        "/timeout",
+        "/unban",
+        "/unblock",
+        "/uniquechat",
+        "/uniquechatoff",
+        "/unmod",
+        "/unmonitor",
+        "/unraid",
+        "/unrestrict",
+        "/untimeout",
+        "/unvip",
+        "/user",
+        "/vip",
+        "/vips",
+        "/w",
+        "/warn",
+    };
+    return commands;
 }
 
 const QSet<QString> &gqlModeratorQueueCommands()
@@ -643,42 +702,6 @@ CommandSource::CommandSource(std::unique_ptr<CommandStrategy> strategy,
 void CommandSource::update(const QString &query)
 {
     this->output_.clear();
-    if (query.startsWith(QChar('#')))
-    {
-        if (!getSettings()->includePotatCommands ||
-            this->strategy_ == nullptr || this->channel_ == nullptr ||
-            this->channel_->getType() != Channel::Type::Twitch)
-        {
-            return;
-        }
-        auto *potat = getApp()->getPotatCommands();
-        if (potat == nullptr)
-        {
-            return;
-        }
-        potat->ensureLoaded();
-        std::vector<CommandItem> items;
-        items.reserve(potat->commands().size());
-        for (const auto &command : potat->commands())
-        {
-            if (command.alias && !getSettings()->showPotatCommandAliases)
-            {
-                continue;
-            }
-            items.push_back({
-                .name = command.name,
-                .prefix = QStringLiteral("#"),
-                .usage = command.usage,
-                .hintMode = command.dynamicUsage ? CommandHintMode::Dynamic
-                                                 : CommandHintMode::Static,
-                .showArgumentHint = (!command.alias || command.argumentHint) &&
-                                    !command.usage.isEmpty(),
-                .argumentHint = command.argumentHint,
-            });
-        }
-        this->strategy_->apply(items, this->output_, query);
-        return;
-    }
     if (this->strategy_)
     {
         this->strategy_->apply(this->items_, this->output_, query);
@@ -781,29 +804,7 @@ const EmoteItem *CommandSource::emoteAtTabCompletionIndex(qsizetype) const
 void CommandSource::initializeItems()
 {
     std::vector<CommandItem> commands;
-
-#ifdef CHATTERINO_HAVE_PLUGINS
-    for (const auto &command : getApp()->getCommands()->pluginCommands())
-    {
-        addCommand(command, commands, false);
-    }
-#endif
-
-    // Custom Chatterino commands
-    for (const auto &command : getApp()->getCommands()->items)
-    {
-        addCommand(command.name, commands, false);
-    }
-
-    // Default Chatterino commands
-    auto x = getApp()->getCommands()->getDefaultChatterinoCommandList();
-    for (const auto &command : x)
-    {
-        addCommand(command, commands, true);
-    }
-
-    // Default Twitch commands
-    for (const auto &command : TWITCH_DEFAULT_COMMANDS)
+    for (const auto &command : twitchCommands())
     {
         addCommand(command, commands, true);
     }

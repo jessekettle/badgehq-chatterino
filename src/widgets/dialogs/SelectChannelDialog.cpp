@@ -9,10 +9,12 @@
 #include "providers/kick/KickChatServer.hpp"
 #include "providers/tiktok/TikTokChatServer.hpp"
 #include "providers/tiktok/TikTokTypes.hpp"
-#include "providers/youtube/YouTubeChatServer.hpp"
+#include "providers/translation/Translator.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "providers/youtube/YouTubeChatServer.hpp"
 #include "singletons/Fonts.hpp"
+#include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "util/MultiChannel.hpp"
 #include "widgets/BasePopup.hpp"
@@ -237,12 +239,22 @@ SelectChannelDialog::SelectChannelDialog(QWidget *parent)
         "you can't send messages from this split.");
     layout->addWidget(ui.channelAnonymous);
 
+    ui.channelTranslate = new QCheckBox("Translate this chat");
+    ui.channelTranslate->setVisible(false);
+    ui.channelTranslate->setToolTip(
+        QString("Every message is translated into %1. Change the language in "
+                "Settings > Moltorino > Translation.")
+            .arg(translationLanguageName(normalizedTranslationTargetLanguage(
+                getSettings()->messageTranslationTargetLanguage))));
+    layout->addWidget(ui.channelTranslate);
+
     QObject::connect(ui.channel, &AutoCheckedRadioButton::toggled, this,
                      [this](bool enabled) {
                          auto &ui = this->ui_;
                          ui.channelName->setVisible(enabled);
                          ui.channelLabel->setVisible(enabled);
                          ui.channelAnonymous->setVisible(enabled);
+                         ui.channelTranslate->setVisible(enabled);
 
                          if (enabled)
                          {
@@ -569,6 +581,21 @@ void SelectChannelDialog::ok()
     {
         return;
     }
+    if (this->ui_.notebook->isSelected(this->ui_.twitchPage) &&
+        this->ui_.channel->isChecked())
+    {
+        const auto name = this->ui_.channelName->text().trimmed();
+        if (this->ui_.channelTranslate->isChecked())
+        {
+            getSettings()->enableAutoTranslateChannel(name);
+        }
+        else if (this->selectedChannel_ != nullptr &&
+                 name.compare(this->selectedChannel_->getName(),
+                              Qt::CaseInsensitive) == 0)
+        {
+            getSettings()->disableAutoTranslateChannel(name);
+        }
+    }
     // accept and close
     this->hasSelectedChannel_ = true;
     this->close();
@@ -599,6 +626,8 @@ void SelectChannelDialog::setSelectedChannel(
     {
         case Channel::Type::Twitch: {
             this->ui_.channelName->setText(channel->getName());
+            this->ui_.channelTranslate->setChecked(
+                getSettings()->translatesChat(*channel));
             if (auto *twitchChannel =
                     dynamic_cast<TwitchChannel *>(channel.get()))
             {
@@ -966,6 +995,7 @@ void SelectChannelDialog::scaleChangedEvent(float newScale)
 
     ui.channelName->setFont(uiFont);
     ui.channelAnonymous->setFont(uiFont);
+    ui.channelTranslate->setFont(uiFont);
     ui.automodChannel->setFont(uiFont);
     ui.kickName->setFont(uiFont);
     ui.youtubeSource->setFont(uiFont);

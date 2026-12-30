@@ -48,6 +48,13 @@ struct Badge {
 };
 using BadgePtr = std::shared_ptr<const Badge>;
 
+struct OwnedBadge {
+    QString id;
+    QString title;
+    QString description;
+    QString image;
+};
+
 struct Source {
     QString id;
     QString name;
@@ -69,6 +76,8 @@ struct List {
     QHash<QString, BadgePtr> byID;
     QHash<QString, QStringList> orders;
     QHash<QString, QStringList> hidden;
+    /// Every badge there is
+    std::vector<OwnedBadge> catalog;
 
     /// Third party list only
     std::vector<Source> sources;
@@ -77,13 +86,6 @@ using ListPtr = std::shared_ptr<const List>;
 
 /// Returns null if the payload isn't a list of this kind
 ListPtr parseList(Feed feed, const QByteArray &payload);
-
-struct OwnedBadge {
-    QString id;
-    QString title;
-    QString description;
-    QString image;
-};
 
 /// What an account owns and wears. An empty ID is no badge.
 struct OwnBadges {
@@ -104,6 +106,18 @@ std::optional<OwnBadges> parseOwnBadges(const QByteArray &payload);
 
 /// Partner is worn without any other BadgeHQ badge
 bool isWornAlone(const QString &badge);
+
+struct LockedBadge {
+    OwnedBadge badge;
+    /// Heading it goes under
+    QString section;
+};
+
+/// Badges from `catalog` that can be had right now but aren't owned, supporter
+/// ones first. `sales` are the limited time sales that are on.
+std::vector<LockedBadge> lockedBadges(const std::vector<OwnedBadge> &catalog,
+                                      const OwnBadges &own,
+                                      const QSet<QString> &sales);
 
 /// IDs in the badge list of what's worn, staff badge first
 QStringList wornBadges(const OwnBadges &own, const QString &badge,
@@ -156,7 +170,9 @@ class Snapshot
 {
 public:
     Snapshot();
-    explicit Snapshot(std::array<ListPtr, FEED_COUNT> lists);
+    /// `chatOrder` is for everyone without an own order, empty for the normal one
+    explicit Snapshot(std::array<ListPtr, FEED_COUNT> lists,
+                      const QStringList &chatOrder = {});
 
     const std::array<ListPtr, FEED_COUNT> &lists() const;
     bool loaded(Feed feed) const;
@@ -192,7 +208,8 @@ private:
     std::array<ListPtr, FEED_COUNT> lists_;
     std::vector<Source> sources_;
     QStringList defaultOrder_;
-    Ranks defaultRanks_;
+    /// For people without an own order
+    Ranks chatRanks_;
     QHash<QString, Ranks> userRanks_;
 };
 using SnapshotPtr = std::shared_ptr<const Snapshot>;

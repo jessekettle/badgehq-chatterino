@@ -24,9 +24,12 @@ public:
 
     bool filterElements(const QString &query) override;
     void showAccountSetup();
+    void showUsercards();
     void showBotBadgeSetup();
 
 private:
+    QWidget *usercardsTitle_{};
+
     void openAuthDialog();
     void refreshAuthAccounts();
     void updateAuthSummary();

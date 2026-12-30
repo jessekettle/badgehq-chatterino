@@ -128,6 +128,8 @@ private:
     void loadBadgeHQState();
     void useBadgeHQState(badgehq::OwnBadges own);
     void populateBadgeHQChoices();
+    /// Which limited time badges can be had right now
+    void loadBadgeHQSales();
     void saveBadgeHQ();
     void populateMoltorinoBadgeChoices();
     std::vector<MoltorinoSupporterBadge> availableMoltorinoBadges() const;
@@ -141,6 +143,8 @@ private:
     void applyOrderToLayout();
     void loadOrder();
     void showOrder();
+    void refreshResetButton();
+    void refreshOrderName();
     void saveOrder();
     void updateLayoutDirtyState();
     void refreshPreview();
@@ -226,6 +230,11 @@ private:
     QJsonObject orderProfile_;
     bool orderRequestInFlight_ = false;
     QPushButton *saveButton_{};
+    QPushButton *cancelButton_{};
+    QPushButton *resetOrderButton_{};
+    /// A locked BadgeHQ badge that's being tried on
+    QString previewBadgeHQ_;
+    QSet<QString> badgeHQSales_;
     QTimer *visualRefreshTimer_{};
     bool responsiveLayoutRefreshPending_ = false;
     pajlada::Signals::SignalHolder managedConnections_;

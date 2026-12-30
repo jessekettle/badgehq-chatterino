@@ -396,6 +396,52 @@ TEST(BadgeHQData, ownSavedOrder)
               snapshot.position("badgehq", "1"));
 }
 
+TEST(BadgeHQData, chatOrder)
+{
+    const Snapshot snapshot(
+        {parseList(Feed::BadgeHQ, OWN_LIST), nullptr, nullptr, nullptr,
+         parseList(Feed::ThirdParty, THIRD_LIST)},
+        {"7tv", "badgehq", "twitch"});
+
+    EXPECT_LT(snapshot.position("7tv", "1"), snapshot.position("badgehq", "1"));
+    EXPECT_LT(snapshot.position("badgehq", "1"),
+              snapshot.position("twitch", "1"));
+    // the normal order is still known
+    EXPECT_EQ(snapshot.defaultOrder().first(), "twitch");
+    // 2 has an own order, that one wins
+    EXPECT_EQ(providers(snapshot.badges("2", "", {})),
+              QStringList({"badgehq", "ffz", "wydios"}));
+    EXPECT_LT(snapshot.position("twitch", "2"), snapshot.position("7tv", "2"));
+}
+
+TEST(BadgeHQData, lockedBadges)
+{
+    const std::vector<OwnedBadge> catalog{
+        {.id = "partner"},      {.id = "mega_supporter"},
+        {.id = "supporter"},    {.id = "supporter_animated"},
+        {.id = "flag_uk"},      {.id = "gem_holographic"},
+        {.id = "gem_ruby"},     {.id = "marathon_2026"},
+        {.id = "miami_sunset"}, {.id = "xmas_tree"},
+    };
+    const auto ids = [&](const OwnBadges &own, const QSet<QString> &sales) {
+        QStringList out;
+        for (const auto &locked : lockedBadges(catalog, own, sales))
+        {
+            out.append(locked.badge.id);
+        }
+        return out;
+    };
+
+    EXPECT_EQ(ids({}, {}),
+              QStringList({"supporter", "mega_supporter", "gem_ruby",
+                           "gem_holographic", "flag_uk"}));
+    OwnBadges own;
+    own.badges = {{.id = "supporter"}, {.id = "flag_uk"}};
+    EXPECT_EQ(ids(own, {"miami"}),
+              QStringList({"mega_supporter", "miami_sunset", "gem_ruby",
+                           "gem_holographic"}));
+}
+
 TEST(BadgeHQData, switches)
 {
     const auto snapshot = makeSnapshot({

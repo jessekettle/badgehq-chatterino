@@ -55,6 +55,7 @@ public:
     void setLoading();
     /// `profile` is what BadgeHQ's /api/user/ returns
     void setProfile(const QJsonObject &profile);
+    void setShowBadges(bool show);
     void setCounts(const std::array<qsizetype, 3> &counts);
     /// Which badges the card is showing
     void setOpenSection(std::optional<BadgeSection> section);
@@ -99,7 +100,10 @@ private:
     QTimer pulse_;
     QElapsedTimer clock_;
 
+    std::vector<Badge> worn_;
+    /// What's drawn, empty when they're turned off
     std::vector<Badge> badges_;
+    bool showBadges_ = true;
     QString name_;
     QColor nameColor_;
     std::shared_ptr<Paint> paint_;

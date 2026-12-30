@@ -384,28 +384,6 @@ NotebookTab::NotebookTab(Notebook *notebook, Role role)
         this->showRenameDialog();
     });
 
-    if (auto *recordings = getApp()->getChatRecordings())
-    {
-        auto *action =
-            this->menu_.addAction("Record tab", this, [this, recordings] {
-                recordings->toggle(dynamic_cast<SplitContainer *>(this->page));
-            });
-        connect(
-            &this->menu_, &QMenu::aboutToShow, this,
-            [this, recordings, action] {
-                auto *tab = dynamic_cast<SplitContainer *>(this->page);
-                const bool active = recordings->isActive(tab);
-                action->setText(active ? "Stop tab recording" : "Record tab");
-                action->setEnabled(active ? recordings->status(tab) != "Saving"
-                                          : recordings->canStart(tab));
-            });
-        connect(recordings, &ChatRecordingController::stateChanged, this,
-                [this] {
-                    this->refreshAndCommitSize(true);
-                    this->update();
-                });
-    }
-
     // XXX: this doesn't update after changing hotkeys
 
     this->menu_.addAction("Close Tab",
@@ -439,6 +417,28 @@ NotebookTab::NotebookTab(Notebook *notebook, Role role)
     this->menu_.addAction("Duplicate Tab", [this]() {
         this->notebook_->duplicatePage(this->page);
     });
+
+    if (auto *recordings = getApp()->getChatRecordings())
+    {
+        auto *action =
+            this->menu_.addAction("Record tab", this, [this, recordings] {
+                recordings->toggle(dynamic_cast<SplitContainer *>(this->page));
+            });
+        connect(
+            &this->menu_, &QMenu::aboutToShow, this,
+            [this, recordings, action] {
+                auto *tab = dynamic_cast<SplitContainer *>(this->page);
+                const bool active = recordings->isActive(tab);
+                action->setText(active ? "Stop tab recording" : "Record tab");
+                action->setEnabled(active ? recordings->status(tab) != "Saving"
+                                          : recordings->canStart(tab));
+            });
+        connect(recordings, &ChatRecordingController::stateChanged, this,
+                [this] {
+                    this->refreshAndCommitSize(true);
+                    this->update();
+                });
+    }
 
     this->tabGroupMenu_ = this->menu_.addMenu("Tab group");
     QObject::connect(this->tabGroupMenu_, &QMenu::aboutToShow, this, [this] {

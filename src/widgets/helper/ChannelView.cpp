@@ -115,6 +115,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -322,6 +323,7 @@ void restoreSelectionIdentity(const SavedSelectionIdentity &saved,
 constexpr int SCROLLBAR_PADDING = 8;
 constexpr int MAX_AUTO_TRANSLATIONS_IN_FLIGHT_PER_CHANNEL = 5;
 constexpr int MAX_AUTO_TRANSLATIONS_IN_FLIGHT = 16;
+constexpr int MAX_AUTO_TRANSLATIONS_WAITING_PER_CHANNEL = 40;
 constexpr size_t MAX_SYNCHRONOUS_VIRTUALIZED_LAYOUTS = 10'000;
 
 bool hasAlternateBreak(const std::vector<size_t> &breaksFromBottom,
@@ -1054,6 +1056,21 @@ void translateMessageForChannel(const ChannelPtr &channel,
         return;
     }
 
+    // nothing but emotes
+    if (skipSameLanguage &&
+        std::ranges::all_of(requestText.text.split(' ', Qt::SkipEmptyParts),
+                            [&](const QString &word) {
+                                return requestText.placeholderEmotes.contains(
+                                    word);
+                            }))
+    {
+        if (onFinished)
+        {
+            onFinished();
+        }
+        return;
+    }
+
     const auto targetLanguage = normalizedTranslationTargetLanguage(
         getSettings()->messageTranslationTargetLanguage.getValue());
     const auto targetLanguageName = translationLanguageName(targetLanguage);
@@ -1109,6 +1126,64 @@ void translateMessageForChannel(const ChannelPtr &channel,
             addTranslationFailedMessage(channel);
         },
         std::move(onFinished));
+}
+
+struct WaitingTranslation {
+    std::weak_ptr<Channel> channel;
+    MessagePtr message;
+    QString requestKey;
+};
+
+std::deque<WaitingTranslation> &waitingAutoTranslations()
+{
+    static std::deque<WaitingTranslation> waiting;
+    return waiting;
+}
+
+void startAutoTranslations()
+{
+    auto &waiting = waitingAutoTranslations();
+    auto &running = autoTranslationInFlightByChannel();
+    int total = 0;
+    for (const auto count : std::as_const(running))
+    {
+        total += count;
+    }
+
+    for (auto it = waiting.begin();
+         it != waiting.end() && total < MAX_AUTO_TRANSLATIONS_IN_FLIGHT;)
+    {
+        const auto channel = it->channel.lock();
+        if (!channel || !getSettings()->translatesChat(*channel))
+        {
+            autoTranslationInFlightRequests().remove(it->requestKey);
+            it = waiting.erase(it);
+            continue;
+        }
+        const auto channelKey = autoTranslationChannelKey(channel);
+        if (running.value(channelKey) >=
+            MAX_AUTO_TRANSLATIONS_IN_FLIGHT_PER_CHANNEL)
+        {
+            ++it;
+            continue;
+        }
+
+        const auto item = std::move(*it);
+        it = waiting.erase(it);
+        running[channelKey]++;
+        total++;
+        translateMessageForChannel(
+            channel, item.message, nullptr, false, true,
+            [channelKey, requestKey = item.requestKey] {
+                autoTranslationInFlightRequests().remove(requestKey);
+                auto &counts = autoTranslationInFlightByChannel();
+                if (--counts[channelKey] <= 0)
+                {
+                    counts.remove(channelKey);
+                }
+                QTimer::singleShot(0, qApp, startAutoTranslations);
+            });
+    }
 }
 
 std::shared_ptr<QColor> nukePreviewScrollbarColor()
@@ -8083,41 +8158,30 @@ void ChannelView::maybeAutoTranslateMessage(const MessagePtr &message)
         return;
     }
 
-    const auto channelKey = autoTranslationChannelKey(channel);
-    auto &inFlightByChannel = autoTranslationInFlightByChannel();
-    if (inFlightByChannel.value(channelKey) >=
-        MAX_AUTO_TRANSLATIONS_IN_FLIGHT_PER_CHANNEL)
-    {
-        return;
-    }
-
     const auto requestKey = autoTranslationRequestKey(channel, message);
-    auto &inFlightRequests = autoTranslationInFlightRequests();
-    if (inFlightRequests.contains(requestKey) ||
-        inFlightRequests.size() >= MAX_AUTO_TRANSLATIONS_IN_FLIGHT)
+    auto &requests = autoTranslationInFlightRequests();
+    if (requests.contains(requestKey))
     {
         return;
     }
+    requests.insert(requestKey);
 
-    inFlightRequests.insert(requestKey);
-    inFlightByChannel.insert(channelKey,
-                             inFlightByChannel.value(channelKey) + 1);
-
-    translateMessageForChannel(
-        channel, message, nullptr, false, true, [channelKey, requestKey] {
-            auto &requests = autoTranslationInFlightRequests();
-            requests.remove(requestKey);
-
-            auto &counts = autoTranslationInFlightByChannel();
-            const auto remaining = counts.value(channelKey) - 1;
-            if (remaining <= 0)
-            {
-                counts.remove(channelKey);
-                return;
-            }
-
-            counts.insert(channelKey, remaining);
-        });
+    auto &waiting = waitingAutoTranslations();
+    waiting.push_back({channel, message, requestKey});
+    // a busy chat loses its oldest ones, they've scrolled away by then
+    const auto key = autoTranslationChannelKey(channel);
+    const auto isSame = [&key](const WaitingTranslation &item) {
+        const auto other = item.channel.lock();
+        return other && autoTranslationChannelKey(other) == key;
+    };
+    if (std::ranges::count_if(waiting, isSame) >
+        MAX_AUTO_TRANSLATIONS_WAITING_PER_CHANNEL)
+    {
+        const auto oldest = std::ranges::find_if(waiting, isSame);
+        requests.remove(oldest->requestKey);
+        waiting.erase(oldest);
+    }
+    startAutoTranslations();
 }
 
 void ChannelView::addTwitchLinkContextMenuItems(

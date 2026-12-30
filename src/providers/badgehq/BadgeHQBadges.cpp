@@ -93,6 +93,12 @@ QStringList offSources()
         QLatin1Char(','), Qt::SkipEmptyParts);
 }
 
+QStringList chatOrder()
+{
+    return getSettings()->badgehqChatOrder.getValue().split(QLatin1Char(','),
+                                                            Qt::SkipEmptyParts);
+}
+
 ImageSet makeImages(const badgehq::Badge &badge)
 {
     const auto &[x1, x2, x3] = badge.images;
@@ -158,6 +164,18 @@ void BadgeHQBadges::initialize()
     getSettings()->badgehqStreamNookMember.connect(
         [this](bool) {
             this->updateSwitches();
+            this->queueUpdate();
+        },
+        this->signalHolder_, false);
+
+    getSettings()->badgehqChatOrder.connect(
+        [this](const QString &) {
+            auto snapshot = std::make_shared<const badgehq::Snapshot>(
+                this->snapshot()->lists(), chatOrder());
+            {
+                std::unique_lock lock(this->mutex_);
+                this->snapshot_ = std::move(snapshot);
+            }
             this->queueUpdate();
         },
         this->signalHolder_, false);
@@ -479,8 +497,8 @@ void BadgeHQBadges::apply(Feed feed, const QString &version,
             }
         }
     }
-    auto snapshot =
-        std::make_shared<const badgehq::Snapshot>(std::move(lists));
+    auto snapshot = std::make_shared<const badgehq::Snapshot>(std::move(lists),
+                                                              chatOrder());
     {
         std::unique_lock lock(this->mutex_);
         this->snapshot_ = std::move(snapshot);

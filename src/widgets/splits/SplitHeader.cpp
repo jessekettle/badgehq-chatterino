@@ -552,6 +552,10 @@ SplitHeader::SplitHeader(Split *split)
         this->updateChannelText();
     };
     getSettings()->headerViewerCount.connect(_, this->managedConnections_);
+    this->managedConnections_.managedConnect(
+        getSettings()->autoTranslateChannels.delayedItemsChanged, [this] {
+            this->updateChannelText();
+        });
     getSettings()->headerStreamTitle.connect(_, this->managedConnections_);
     getSettings()->headerGame.connect(_, this->managedConnections_);
     getSettings()->thumbnailSizeStream.connect(_, this->managedConnections_);
@@ -881,19 +885,6 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     const auto &h = getApp()->getHotkeys();
     auto menu = std::make_unique<QMenu>();
     menu->setToolTipsVisible(true);
-    if (auto *recordings = getApp()->getChatRecordings())
-    {
-        auto *tab = recordingTabFor(this->split_);
-        const auto active = recordings->isActive(tab);
-        auto *action = menu->addAction(
-            active ? "Stop tab recording" : "Record tab", this,
-            [this, recordings] {
-                recordings->toggle(recordingTabFor(this->split_));
-            });
-        action->setEnabled(active ? recordings->status(tab) != "Saving"
-                                  : recordings->canStart(tab));
-        menu->addSeparator();
-    }
     menu->addAction(
         this->split_->getChannel()->getType() == Channel::Type::TwitchActivity
             ? "Edit activity feed"
@@ -926,6 +917,18 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     menu->addAction("Set filters",
                     h->getDisplaySequence(HotkeyCategory::Split, "pickFilters"),
                     this->split_, &Split::setFiltersDialog);
+    if (auto *recordings = getApp()->getChatRecordings())
+    {
+        auto *tab = recordingTabFor(this->split_);
+        const auto active = recordings->isActive(tab);
+        auto *action = menu->addAction(
+            active ? "Stop tab recording" : "Record tab", this,
+            [this, recordings] {
+                recordings->toggle(recordingTabFor(this->split_));
+            });
+        action->setEnabled(active ? recordings->status(tab) != "Saving"
+                                  : recordings->canStart(tab));
+    }
     menu->addSeparator();
 
     auto selected = this->split_->getSelectedChannel();
@@ -1072,12 +1075,11 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
         const auto selectedChannelName =
             this->split_->getSelectedChannel()->getName();
         auto *autoTranslateAction = new QAction(menu.get());
-        autoTranslateAction->setText("Auto-translate messages (risky)");
+        autoTranslateAction->setText("Translate this chat");
         autoTranslateAction->setCheckable(true);
         autoTranslateAction->setToolTip(
-            "Translates new visible chat messages in this channel as they "
-            "arrive. Risky in fast chats because translation requests can hit "
-            "rate limits, fail, or skip messages.");
+            "Translates every message as it arrives. Very fast chats can skip "
+            "some. Change the language in Settings > Moltorino > Translation.");
         autoTranslateAction->setStatusTip(autoTranslateAction->toolTip());
 
         QObject::connect(menu.get(), &QMenu::aboutToShow, this,
@@ -2056,6 +2058,11 @@ void SplitHeader::updateChannelText()
     if (indirectChannel.getType() == Channel::Type::TwitchWatching)
     {
         title = "watching: " + (title.isEmpty() ? "none" : title);
+    }
+
+    if (!title.isEmpty() && getSettings()->translatesChat(*selectedChannel))
+    {
+        title += " (translate)";
     }
 
     if (auto *twitchChannel =

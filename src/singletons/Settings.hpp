@@ -47,6 +47,7 @@ using TimeoutButton = std::pair<QString, int>;
 namespace chatterino {
 
 class Args;
+class Channel;
 class Modes;
 
 inline constexpr int MIN_SCROLLBACK_LIMIT = 100;
@@ -168,9 +169,102 @@ struct SettingsArgs {
     bool isTest = false;
 };
 
+/// How usercards look and what's on them. The BadgeHQ usercards have their own.
+struct UsercardSettings {
+    UsercardSettings(const std::string &path, const std::string &followPath);
+
+    /// Calls `f` with each setting of `a` and the same one of `b`
+    template <typename F>
+    static void each(UsercardSettings &a, UsercardSettings &b, F &&f)
+    {
+        f(a.showUsercardBadges, b.showUsercardBadges);
+        f(a.showUsercardSevenTVPaint, b.showUsercardSevenTVPaint);
+        f(a.showUsercardFollowerCount, b.showUsercardFollowerCount);
+        f(a.showUsercardCreatedDate, b.showUsercardCreatedDate);
+        f(a.showUsercardFollowage, b.showUsercardFollowage);
+        f(a.showUsercardFollowageRelativeTime,
+          b.showUsercardFollowageRelativeTime);
+        f(a.showUsercardSubage, b.showUsercardSubage);
+        f(a.showUsercardSubageRelativeTime, b.showUsercardSubageRelativeTime);
+        f(a.showUsercardSubGiftSource, b.showUsercardSubGiftSource);
+        f(a.showUsercardChatterCount, b.showUsercardChatterCount);
+        f(a.showUsercardLastLive, b.showUsercardLastLive);
+        f(a.showUsercardColor, b.showUsercardColor);
+        f(a.showUsercardStatus, b.showUsercardStatus);
+        f(a.showUsercardNameHistoryButton, b.showUsercardNameHistoryButton);
+        f(a.showUsercardBanners, b.showUsercardBanners);
+        f(a.usercardBannerDisplayMode, b.usercardBannerDisplayMode);
+        f(a.showUsercardLoadMoreMessagesButton,
+          b.showUsercardLoadMoreMessagesButton);
+        f(a.alwaysLoadMoreUsercardMessages, b.alwaysLoadMoreUsercardMessages);
+        f(a.usercardUsercardActionPlacement, b.usercardUsercardActionPlacement);
+        f(a.usercardCommentsActionPlacement, b.usercardCommentsActionPlacement);
+        f(a.usercardLogsActionPlacement, b.usercardLogsActionPlacement);
+        f(a.usercardRolesActionPlacement, b.usercardRolesActionPlacement);
+        f(a.usercardBadgesActionPlacement, b.usercardBadgesActionPlacement);
+        f(a.usercardPaintsActionPlacement, b.usercardPaintsActionPlacement);
+        f(a.usercardNotesActionPlacement, b.usercardNotesActionPlacement);
+        f(a.usercardBlockActionPlacement, b.usercardBlockActionPlacement);
+        f(a.usercardHideActionPlacement, b.usercardHideActionPlacement);
+        f(a.usercardIgnoreHighlightsActionPlacement,
+          b.usercardIgnoreHighlightsActionPlacement);
+        f(a.usercardCrossBanActionPlacement, b.usercardCrossBanActionPlacement);
+        f(a.usercardCrossUnbanActionPlacement,
+          b.usercardCrossUnbanActionPlacement);
+        f(a.showCrossActionsInUnmoderatedChannels,
+          b.showCrossActionsInUnmoderatedChannels);
+        f(a.showUserLogsDate, b.showUserLogsDate);
+        f(a.userLogsNewestAtBottom, b.userLogsNewestAtBottom);
+        f(a.userLogsDateStyle, b.userLogsDateStyle);
+        f(a.userLogsTimeStyle, b.userLogsTimeStyle);
+        f(a.showLeadModRoleButtons, b.showLeadModRoleButtons);
+        f(a.showUsercardRoleManagementMenu, b.showUsercardRoleManagementMenu);
+        f(a.showFollowButtonInUsercard, b.showFollowButtonInUsercard);
+    }
+
+    BoolSetting showUsercardBadges;
+    BoolSetting showUsercardSevenTVPaint;
+    BoolSetting showUsercardFollowerCount;
+    BoolSetting showUsercardCreatedDate;
+    BoolSetting showUsercardFollowage;
+    BoolSetting showUsercardFollowageRelativeTime;
+    BoolSetting showUsercardSubage;
+    BoolSetting showUsercardSubageRelativeTime;
+    BoolSetting showUsercardSubGiftSource;
+    BoolSetting showUsercardChatterCount;
+    BoolSetting showUsercardLastLive;
+    BoolSetting showUsercardColor;
+    BoolSetting showUsercardStatus;
+    BoolSetting showUsercardNameHistoryButton;
+    BoolSetting showUsercardBanners;
+    QStringSetting usercardBannerDisplayMode;
+    BoolSetting showUsercardLoadMoreMessagesButton;
+    BoolSetting alwaysLoadMoreUsercardMessages;
+    QStringSetting usercardUsercardActionPlacement;
+    QStringSetting usercardCommentsActionPlacement;
+    QStringSetting usercardLogsActionPlacement;
+    QStringSetting usercardRolesActionPlacement;
+    QStringSetting usercardBadgesActionPlacement;
+    QStringSetting usercardPaintsActionPlacement;
+    QStringSetting usercardNotesActionPlacement;
+    QStringSetting usercardBlockActionPlacement;
+    QStringSetting usercardHideActionPlacement;
+    QStringSetting usercardIgnoreHighlightsActionPlacement;
+    QStringSetting usercardCrossBanActionPlacement;
+    QStringSetting usercardCrossUnbanActionPlacement;
+    BoolSetting showCrossActionsInUnmoderatedChannels;
+    BoolSetting showUserLogsDate;
+    BoolSetting userLogsNewestAtBottom;
+    QStringSetting userLogsDateStyle;
+    QStringSetting userLogsTimeStyle;
+    BoolSetting showLeadModRoleButtons;
+    BoolSetting showUsercardRoleManagementMenu;
+    BoolSetting showFollowButtonInUsercard;
+};
+
 /// Settings which are available for reading and writing on the gui thread.
 // These settings are still accessed concurrently in the code but it is bad practice.
-class Settings
+class Settings : public UsercardSettings
 {
     static Settings *instance_;
     Settings *prevInstance_ = nullptr;
@@ -339,7 +433,7 @@ public:
                                          false};
     BoolSetting hideUserButton = {"/appearance/hideUserButton", false};
     BoolSetting enableSmoothScrolling = {"/appearance/smoothScrolling", true};
-    BoolSetting animateChatInput{"/appearance/animateChatInput", true};
+    BoolSetting animateChatInput{"/appearance/animateChatInput", false};
     BoolSetting enableSmoothScrollingNewMessages = {
         "/appearance/smoothScrollingNewMessages", false};
     BoolSetting displaySevenTVPaints = {"/misc/displaySevenTVPaints", true};
@@ -410,19 +504,18 @@ public:
     /// Draw every source BadgeHQ supports instead of the built in providers
     /// Comma separated source IDs, so new sources start switched on
     QStringSetting badgehqOffSources = {"/badgehq/offSources", ""};
+    /// Comma separated, empty for the normal order
+    QStringSetting badgehqChatOrder = {"/badgehq/chatOrder", ""};
     BoolSetting badgehqStreamNookMember = {"/badgehq/streamNookMember", true};
     BoolSetting badgehqUsercards = {"/badgehq/usercards", true};
-    BoolSetting badgehqMovingUsercards = {"/badgehq/movingUsercards", true};
-    /// The badges at the top of a usercard ignore the switches
-    BoolSetting badgehqUsercardAllBadges = {"/badgehq/usercardAllBadges",
-                                            true};
-    BoolSetting badgehqRoundPictures = {"/badgehq/roundPictures", true};
     IntSetting badgehqUsercardSize = {"/badgehq/usercardSize", 100};
-    BoolSetting badgehqFadeUsercards = {"/badgehq/fadeUsercards", true};
+    UsercardSettings badgehqCard{"/badgehq/usercard",
+                                 "/badgehq/usercard/showFollowButton"};
+    /// They start out the same as the normal ones
+    BoolSetting badgehqCardCopied = {"/badgehq/usercard/copied", false};
     BoolSetting badgehqScrollBack = {"/badgehq/scrollBack", true};
     BoolSetting badgehqTabPaints = {"/badgehq/tabPaints", true};
     BoolSetting badgehqTabColors = {"/badgehq/tabColors", true};
-    BoolSetting moltorinoVanity = {"/badgehq/moltorinoVanity", true};
     BoolSetting badgehqEnterPicks = {"/badgehq/enterPicksSuggestion", false};
     /// Draw finished emotes as pictures while typing
     BoolSetting badgehqInputEmotes = {"/badgehq/inputEmotes", true};
@@ -990,80 +1083,12 @@ public:
     BoolSetting lockNotebookLayout = {"/misc/lockNotebookLayout", false};
     BoolSetting showPronouns = {"/misc/showPronouns", false};
     BoolSetting showPronounsInChat = {"/misc/showPronounsInChat", false};
-    BoolSetting showUsercardBadges = {"/usercard/showBadges", true};
-    BoolSetting showUsercardSevenTVPaint = {"/usercard/showSevenTVPaint", true};
-    BoolSetting showUsercardFollowerCount = {
-        "/usercard/showFollowerCount", true};
-    BoolSetting showUsercardCreatedDate = {"/usercard/showCreatedDate", true};
-    BoolSetting showUsercardFollowage = {"/usercard/showFollowage", true};
-    BoolSetting showUsercardFollowageRelativeTime = {
-        "/usercard/showFollowageRelativeTime", true};
-    BoolSetting showUsercardSubage = {"/usercard/showSubage", true};
-    BoolSetting showUsercardSubageRelativeTime = {
-        "/usercard/showSubageRelativeTime", true};
-    BoolSetting showUsercardSubGiftSource = {"/usercard/showSubGiftSource",
-                                             true};
-    BoolSetting showUsercardChatterCount = {
-        "/usercard/showChatterCount", true};
-    BoolSetting showUsercardLastLive = {"/usercard/showLastLive", true};
-    BoolSetting showUsercardColor = {"/usercard/showColor", true};
-    BoolSetting showUsercardStatus = {"/usercard/showStatus", true};
-    BoolSetting showSevenTVUsercardButton = {
-        "/usercard/showSevenTVButton", true};
-    BoolSetting showUsercardNameHistoryButton = {
-        "/usercard/showNameHistoryButton", true};
-    BoolSetting showUsercardBanners = {
-        "/usercard/showBanners", false};
-    QStringSetting usercardBannerDisplayMode = {
-        "/usercard/bannerDisplayMode", "above"};
-    BoolSetting showUsercardLoadMoreMessagesButton = {
-        "/usercard/showLoadMoreMessagesButton", true};
-    BoolSetting alwaysLoadMoreUsercardMessages = {
-        "/usercard/alwaysLoadMoreMessages", false};
-    QStringSetting usercardUsercardActionPlacement = {
-        "/usercard/actions/usercard", "menu"};
-    QStringSetting usercardCommentsActionPlacement = {
-        "/usercard/actions/comments", "bar"};
-    QStringSetting usercardLogsActionPlacement = {"/usercard/actions/logs",
-                                                  "bar"};
-    QStringSetting usercardRolesActionPlacement = {"/usercard/actions/roles",
-                                                   "bar"};
-    QStringSetting usercardBadgesActionPlacement = {"/usercard/actions/badges",
-                                                    "bar"};
-    QStringSetting usercardPaintsActionPlacement = {"/usercard/actions/paints",
-                                                    "bar"};
-    QStringSetting usercardSevenTVActionPlacement = {
-        "/usercard/actions/seventv", "bar"};
-    QStringSetting usercardNotesActionPlacement = {"/usercard/actions/notes",
-                                                   "bar"};
-    QStringSetting usercardBlockActionPlacement = {"/usercard/actions/block",
-                                                   "menu"};
-    QStringSetting usercardHideActionPlacement = {"/usercard/actions/hide",
-                                                  "menu"};
-    QStringSetting usercardIgnoreHighlightsActionPlacement = {
-        "/usercard/actions/ignoreHighlights", "menu"};
-    QStringSetting usercardCrossBanActionPlacement = {
-        "/usercard/actions/crossBan", "menu"};
-    QStringSetting usercardCrossUnbanActionPlacement = {
-        "/usercard/actions/crossUnban", "menu"};
-    BoolSetting showCrossActionsInUnmoderatedChannels = {
-        "/usercard/showCrossActionsInUnmoderatedChannels", true};
-    BoolSetting showUserLogsDate = {"/usercard/logs/showDate", true};
-    BoolSetting userLogsNewestAtBottom = {"/usercard/logs/newestAtBottom",
-                                          true};
-    QStringSetting userLogsDateStyle = {"/usercard/logs/dateStyle", "compact"};
-    QStringSetting userLogsTimeStyle = {"/usercard/logs/timeStyle",
-                                        "24h-minute"};
     BoolSetting showModeratorCommentsButton = {
         "/usercard/showModeratorCommentsButton", true};
     BoolSetting showUsercardCrossBanAction = {"/usercard/showCrossBanAction",
                                               true};
     BoolSetting showUsercardCrossUnbanAction = {
         "/usercard/showCrossUnbanAction", true};
-    BoolSetting showLeadModRoleButtons = {
-        "/usercard/showLeadModRoleButtons", true};
-    BoolSetting showUsercardRoleManagementMenu = {
-        "/usercard/showRoleManagementMenu", false};
     BoolSetting hideModActionsOnModUsercards = {
         "/misc/hideModActionsOnModUsercards", true};
     BoolSetting showModActionsOnModUsercardsAsLeadMod = {
@@ -1395,17 +1420,12 @@ public:
                                         "standard"};
     BoolSetting showEmoteTabCarouselNames{
         "/moltorino/showEmoteTabCarouselNames", true};
-    BoolSetting includePotatCommands{"/moltorino/includePotatCommands", false};
-    BoolSetting showPotatCommandAliases{"/moltorino/showPotatCommandAliases",
-                                        true};
     BoolSetting hideUnavailableModCommands{
         "/moltorino/hideUnavailableModCommands", true};
     BoolSetting showFollowButtonInSplitHeader{
         "/moltorino/showFollowButtonInSplitHeader", true};
     BoolSetting showSharedChatChannelSelector{
         "/moltorino/showSharedChatChannelSelector", true};
-    BoolSetting showFollowButtonInUsercard{
-        "/moltorino/showFollowButtonInUsercard", true};
     BoolSetting showEditStreamInfoButtonInSplitHeader{
         "/moltorino/showEditStreamInfoButtonInSplitHeader", true};
     BoolSetting confirmUnfollowFromSplitHeader{
@@ -1475,9 +1495,9 @@ private:
     ChatterinoSetting<std::vector<ChannelLog>> loggedChannelsSetting = {
         "/logging/channels"};
     SignalVector<QString> mutedChannels;
-    SignalVector<QString> autoTranslateChannels;
 
 public:
+    SignalVector<QString> autoTranslateChannels;
     SignalVector<HighlightPhrase> highlightedMessages;
     SignalVector<HighlightPhrase> highlightedUsers;
     SignalVector<HighlightWordList> highlightWordLists;
@@ -1495,6 +1515,8 @@ public:
     bool isMutedChannel(const QString &channelName);
     bool toggleMutedChannel(const QString &channelName);
     bool isAutoTranslateChannel(const QString &channelName);
+    /// Whether everything said in this chat gets translated
+    bool translatesChat(const Channel &channel);
     bool toggleAutoTranslateChannel(const QString &channelName);
     QString outgoingTranslationModeForChannel(const QString &channelName);
     QString outgoingTranslationTargetLanguageForChannel(
@@ -1514,7 +1536,7 @@ public:
     BoolSetting continuousSplitBackground = {
         "/moltorino/appearance/continuousSplitBackground", false};
     /// Glide and fade tabs, pages, windows, splits and menus
-    BoolSetting smoothAnimations{"/appearance/smoothAnimations", true};
+    BoolSetting smoothAnimations{"/appearance/smoothAnimations", false};
 
     ChatterinoSetting<QStringList> disabledEmoteModifiers = {
         "/emotes/disabledModifiers", {}};

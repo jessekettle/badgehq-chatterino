@@ -66,6 +66,10 @@ public:
     [[nodiscard("Must use created setting widget")]] static SettingWidget *
         intInput(const QString &label, IntSetting &setting,
                  IntInputParams params);
+    /// A slider up to `sliderMax` with a box beside it that takes `params`
+    [[nodiscard("Must use created setting widget")]] static SettingWidget *
+        sliderInput(const QString &label, IntSetting &setting,
+                    IntInputParams params, int sliderMax);
 
     template <typename T>
     [[nodiscard("Must use created setting widget")]] static SettingWidget *
@@ -100,6 +104,8 @@ public:
 
     [[nodiscard("Must use created setting widget")]] SettingWidget *
         conditionallyEnabledBy(BoolSetting &setting);
+    /// Greys out all of it, on top of any other condition
+    void greyedOutWithout(BoolSetting &setting);
 
     [[nodiscard("Must use created setting widget")]] SettingWidget *
         conditionallyEnabledBy(QStringSetting &setting,

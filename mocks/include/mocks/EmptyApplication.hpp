@@ -89,11 +89,6 @@ public:
         return nullptr;
     }
 
-    PotatCommands *getPotatCommands() override
-    {
-        return nullptr;
-    }
-
     YouTubeChatServer *getYouTubeChatServer() override
     {
         return nullptr;

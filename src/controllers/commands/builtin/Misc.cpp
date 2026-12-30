@@ -1509,7 +1509,9 @@ static QString crossChannelAction(const CommandContext &ctx,
                                                       &authError);
     const bool canModerateCurrentChannel = auth.hasToken() && !auth.legacy;
     if (!auth.hasToken() &&
-        getSettings()->showCrossActionsInUnmoderatedChannels)
+        (getSettings()->badgehqUsercards
+             ? getSettings()->badgehqCard.showCrossActionsInUnmoderatedChannels
+             : getSettings()->showCrossActionsInUnmoderatedChannels))
     {
         auth = MoltorinoAuth::resolveCurrentUserToken(&authError);
     }

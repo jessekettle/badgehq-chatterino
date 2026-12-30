@@ -6,6 +6,7 @@
 
 #include "Application.hpp"
 #include "common/Args.hpp"
+#include "common/Channel.hpp"
 #include "common/Modes.hpp"
 #include "controllers/filters/FilterRecord.hpp"
 #include "controllers/highlights/HighlightBadge.hpp"
@@ -23,11 +24,10 @@
 #include "util/WindowsHelper.hpp"
 
 #include <pajlada/signals/scoped-connection.hpp>
-#include <rapidjson/pointer.h>
-
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStringList>
+#include <rapidjson/pointer.h>
 
 #include <cmath>
 #include <optional>
@@ -213,6 +213,20 @@ bool Settings::isAutoTranslateChannel(const QString &channelName)
         }
     }
     return false;
+}
+
+bool Settings::translatesChat(const Channel &channel)
+{
+    switch (channel.getType())
+    {
+        case Channel::Type::Twitch:
+        case Channel::Type::Kick:
+        case Channel::Type::YouTube:
+        case Channel::Type::TikTok:
+            return this->isAutoTranslateChannel(channel.getName());
+        default:
+            return false;
+    }
 }
 
 std::optional<QString> Settings::matchNickname(const QString &usernameText)
@@ -448,10 +462,62 @@ void Settings::setOutgoingTranslationTargetLanguageForChannel(
 
 Settings *Settings::instance_ = nullptr;
 
+UsercardSettings::UsercardSettings(const std::string &path,
+                                   const std::string &followPath)
+    : showUsercardBadges(path + "/showBadges", true)
+    , showUsercardSevenTVPaint(path + "/showSevenTVPaint", true)
+    , showUsercardFollowerCount(path + "/showFollowerCount", true)
+    , showUsercardCreatedDate(path + "/showCreatedDate", true)
+    , showUsercardFollowage(path + "/showFollowage", true)
+    , showUsercardFollowageRelativeTime(path + "/showFollowageRelativeTime",
+                                        true)
+    , showUsercardSubage(path + "/showSubage", true)
+    , showUsercardSubageRelativeTime(path + "/showSubageRelativeTime", true)
+    , showUsercardSubGiftSource(path + "/showSubGiftSource", true)
+    , showUsercardChatterCount(path + "/showChatterCount", true)
+    , showUsercardLastLive(path + "/showLastLive", true)
+    , showUsercardColor(path + "/showColor", true)
+    , showUsercardStatus(path + "/showStatus", true)
+    , showUsercardNameHistoryButton(path + "/showNameHistoryButton", true)
+    , showUsercardBanners(path + "/showBanners", false)
+    , usercardBannerDisplayMode(path + "/bannerDisplayMode", QString("above"))
+    , showUsercardLoadMoreMessagesButton(path + "/showLoadMoreMessagesButton",
+                                         true)
+    , alwaysLoadMoreUsercardMessages(path + "/alwaysLoadMoreMessages", false)
+    , usercardUsercardActionPlacement(path + "/actions/usercard",
+                                      QString("menu"))
+    , usercardCommentsActionPlacement(path + "/actions/comments",
+                                      QString("bar"))
+    , usercardLogsActionPlacement(path + "/actions/logs", QString("bar"))
+    , usercardRolesActionPlacement(path + "/actions/roles", QString("bar"))
+    , usercardBadgesActionPlacement(path + "/actions/badges", QString("bar"))
+    , usercardPaintsActionPlacement(path + "/actions/paints", QString("bar"))
+    , usercardNotesActionPlacement(path + "/actions/notes", QString("bar"))
+    , usercardBlockActionPlacement(path + "/actions/block", QString("menu"))
+    , usercardHideActionPlacement(path + "/actions/hide", QString("menu"))
+    , usercardIgnoreHighlightsActionPlacement(
+          path + "/actions/ignoreHighlights", QString("menu"))
+    , usercardCrossBanActionPlacement(path + "/actions/crossBan",
+                                      QString("menu"))
+    , usercardCrossUnbanActionPlacement(path + "/actions/crossUnban",
+                                        QString("menu"))
+    , showCrossActionsInUnmoderatedChannels(
+          path + "/showCrossActionsInUnmoderatedChannels", true)
+    , showUserLogsDate(path + "/logs/showDate", true)
+    , userLogsNewestAtBottom(path + "/logs/newestAtBottom", true)
+    , userLogsDateStyle(path + "/logs/dateStyle", QString("compact"))
+    , userLogsTimeStyle(path + "/logs/timeStyle", QString("24h-minute"))
+    , showLeadModRoleButtons(path + "/showLeadModRoleButtons", true)
+    , showUsercardRoleManagementMenu(path + "/showRoleManagementMenu", false)
+    , showFollowButtonInUsercard(followPath, true)
+{
+}
+
 Settings::Settings(const Modes &modes, const Args &args,
                    const QString &settingsDirectory,
                    const SettingsArgs &settingsArgs)
-    : prevInstance_(Settings::instance_)
+    : UsercardSettings("/usercard", "/moltorino/showFollowButtonInUsercard")
+    , prevInstance_(Settings::instance_)
     , disableSaving(args.dontSaveSettings)
     , createShortcutForToasts(
           "/notifications/createShortcutForToasts",
@@ -707,9 +773,6 @@ Settings::Settings(const Modes &modes, const Args &args,
                                      nullptr, QStringLiteral("bar"));
     configureUsercardActionPlacement(this->usercardPaintsActionPlacement,
                                      nullptr, QStringLiteral("bar"));
-    configureUsercardActionPlacement(this->usercardSevenTVActionPlacement,
-                                     &this->showSevenTVUsercardButton,
-                                     QStringLiteral("bar"));
     configureUsercardActionPlacement(this->usercardNotesActionPlacement,
                                      nullptr, QStringLiteral("bar"));
     configureUsercardActionPlacement(this->usercardBlockActionPlacement,
@@ -725,6 +788,18 @@ Settings::Settings(const Modes &modes, const Args &args,
     configureUsercardActionPlacement(this->usercardCrossUnbanActionPlacement,
                                      &this->showUsercardCrossUnbanAction,
                                      QStringLiteral("menu"));
+    if (!this->badgehqCardCopied)
+    {
+        UsercardSettings::each(this->badgehqCard, *this,
+                               [](auto &ours, auto &theirs) {
+                                   if (ours.getValue() != theirs.getValue())
+                                   {
+                                       ours.setValue(theirs.getValue());
+                                   }
+                               });
+        this->badgehqCardCopied.setValue(true);
+        migratedUsercardActionPlacement = true;
+    }
     if (migratedUsercardActionPlacement)
     {
         this->requestSave();

@@ -301,7 +301,7 @@ BadgeHQLookView::BadgeHQLookView(QWidget *parent)
                      });
     this->pulse_.setInterval(33);
     QObject::connect(&this->pulse_, &QTimer::timeout, this, [this] {
-        if (this->isVisible() && getSettings()->badgehqFadeUsercards)
+        if (this->isVisible())
         {
             this->update();
         }
@@ -329,25 +329,11 @@ std::vector<BadgeHQLookView::Badge> BadgeHQLookView::wornBadges(
 
     const auto snapshot = getApp()->getBadgeHQBadges()->snapshot();
 
-    // what they turned off on their profile, and what's off in here unless
-    // usercards show everything
+    // what they turned off on their profile
     QSet<QString> off;
     for (const auto &id : profile["disabledSources"_L1].toArray())
     {
         off.insert(id.toString());
-    }
-    if (!getSettings()->badgehqUsercardAllBadges)
-    {
-        for (const auto &id :
-             getSettings()->badgehqOffSources.getValue().split(
-                 u',', Qt::SkipEmptyParts))
-        {
-            off.insert(id.trimmed());
-        }
-        if (!getSettings()->showBadgesBadgeHQ)
-        {
-            off.insert(u"badgehq"_s);
-        }
     }
     if (off.contains(u"homies"_s))
     {
@@ -500,10 +486,10 @@ void BadgeHQLookView::setLoading()
 void BadgeHQLookView::setProfile(const QJsonObject &profile)
 {
     this->hideTooltip();
-    const bool fade = this->loading_ && this->isVisible() &&
-                      getSettings()->badgehqFadeUsercards;
+    const bool fade = this->loading_ && this->isVisible();
     this->heightFrom_ = this->height();
-    this->badges_ = wornBadges(profile);
+    this->worn_ = wornBadges(profile);
+    this->badges_ = this->showBadges_ ? this->worn_ : std::vector<Badge>{};
 
     this->name_ = profile["displayName"_L1].toString();
     if (this->name_.isEmpty())
@@ -540,6 +526,21 @@ void BadgeHQLookView::setProfile(const QJsonObject &profile)
     if (fade)
     {
         this->fade_.start();
+    }
+}
+
+void BadgeHQLookView::setShowBadges(bool show)
+{
+    if (this->showBadges_ == show)
+    {
+        return;
+    }
+    this->showBadges_ = show;
+    this->badges_ = show ? this->worn_ : std::vector<Badge>{};
+    this->hideTooltip();
+    if (!this->loading_)
+    {
+        this->relayout();
     }
 }
 
@@ -696,10 +697,7 @@ void BadgeHQLookView::paintPlaceholder(QPainter &painter)
 {
     // breathes slowly
     const auto secs = static_cast<double>(this->clock_.elapsed()) / 1000;
-    const auto way =
-        getSettings()->badgehqFadeUsercards
-            ? 0.5 - (0.5 * std::cos(secs * 2 * std::numbers::pi / 1.6))
-            : 0.5;
+    const auto way = 0.5 - (0.5 * std::cos(secs * 2 * std::numbers::pi / 1.6));
     painter.setOpacity((1 - this->shown_) * (0.08 + (0.09 * way)));
     painter.setPen(Qt::NoPen);
     painter.setBrush(Qt::white);

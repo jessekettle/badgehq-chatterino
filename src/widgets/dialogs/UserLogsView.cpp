@@ -477,33 +477,48 @@ UserLogsView::UserLogsView(QWidget *parent)
         this->searchInput_->selectAll();
     });
 
-    getSettings()->showUserLogsDate.connect(
+    this->setMinimumSize(430, 275);
+    this->setCardSettings(*getSettings());
+    this->updateControls();
+    this->updateStatus();
+}
+
+void UserLogsView::setCardSettings(UsercardSettings &settings)
+{
+    if (this->settings_ == &settings)
+    {
+        return;
+    }
+    this->settings_ = &settings;
+    this->settingConnections_.clear();
+    settings.showUserLogsDate.connect(
         [this](const auto &, auto) {
             this->refreshTimestampStyle();
         },
         this->settingConnections_, false);
-    getSettings()->userLogsNewestAtBottom.connect(
+    settings.userLogsNewestAtBottom.connect(
         [this](const auto &value, auto) {
             this->newestAtBottom_ = value;
             this->rebuildVisibleMessages(false, false);
         },
         this->settingConnections_, false);
-    getSettings()->userLogsDateStyle.connect(
+    settings.userLogsDateStyle.connect(
         [this](const auto &, auto) {
             this->refreshTimestampStyle();
         },
         this->settingConnections_, false);
-    getSettings()->userLogsTimeStyle.connect(
+    settings.userLogsTimeStyle.connect(
         [this](const auto &, auto) {
             this->refreshTimestampStyle();
         },
         this->settingConnections_, false);
 
-    this->setMinimumSize(430, 275);
-    this->newestAtBottom_ = getSettings()->userLogsNewestAtBottom.getValue();
+    const bool newestAtBottom = settings.userLogsNewestAtBottom;
+    if (std::exchange(this->newestAtBottom_, newestAtBottom) != newestAtBottom)
+    {
+        this->rebuildVisibleMessages(false, false);
+    }
     this->refreshTimestampStyle();
-    this->updateControls();
-    this->updateStatus();
 }
 
 void UserLogsView::setContext(const QString &channel, const QString &user)
@@ -937,9 +952,9 @@ void UserLogsView::rebuildVisibleMessages(bool preserveScroll, bool clearError)
 
 void UserLogsView::refreshTimestampStyle()
 {
-    this->showDate_ = getSettings()->showUserLogsDate.getValue();
-    this->dateStyle_ = getSettings()->userLogsDateStyle.getValue();
-    this->timeStyle_ = getSettings()->userLogsTimeStyle.getValue();
+    this->showDate_ = this->settings_->showUserLogsDate.getValue();
+    this->dateStyle_ = this->settings_->userLogsDateStyle.getValue();
+    this->timeStyle_ = this->settings_->userLogsTimeStyle.getValue();
     auto *delegate =
         static_cast<UserLogDelegate *>(this->list_->itemDelegate());
     delegate->setTimestampStyle(this->showDate_, this->dateStyle_,
