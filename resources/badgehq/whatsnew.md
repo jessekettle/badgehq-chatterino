@@ -5,7 +5,7 @@
 - Emotes turn into their picture in the chat box as you type.
 - Older messages load as you scroll up, as far back as the public logs have them.
 - Channel names on tabs show in their 7TV paint or chat colour. Right click a tab to pick your own.
-- Changing a filter or highlight updates the messages already in chat.
+- Changing a filter or highlight updates the messages already in chat, and your mentions with them. Older messages you scroll up to count too.
 - One user highlight can hold a whole list of people. Highlights can be turned off or duplicated.
 - Desktop notifications when you're pinged, with the channel and message. Click one to jump to it.
 - Get told when any channel in your tabs goes live. Both are in Settings > Notifications.

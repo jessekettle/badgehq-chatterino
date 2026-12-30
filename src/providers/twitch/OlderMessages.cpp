@@ -413,6 +413,7 @@ void OlderMessages::add(std::vector<MessagePtr> built)
         }
     }
     this->channel_.addHistoryAtStart(messages);
+    Channel::addToMentions(messages);
 }
 
 void OlderMessages::addEnd()

@@ -5,19 +5,25 @@
 #include "common/Channel.hpp"
 
 #include "Application.hpp"
+#include "controllers/highlights/HighlightController.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/MessageSimilarity.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Logging.hpp"
 #include "singletons/Settings.hpp"
 #include "util/ChannelHelpers.hpp"
+
+#include <algorithm>
+#include <unordered_set>
 
 namespace {
 
 /// So a chat that's left scrolled up doesn't grow forever
 constexpr size_t MAX_EXTRA_FOR_NEW = 20'000;
+constexpr size_t MAX_EXTRA_MENTIONS = 20'000;
 
 constexpr uint8_t MAX_RECURSION = 64;
 
@@ -402,6 +408,47 @@ void Channel::fillInMissingMessages(const std::vector<MessagePtr> &messages)
             return;
         }
     }
+}
+
+void Channel::addToMentions(const std::vector<MessagePtr> &messages)
+{
+    const auto mentions = getApp()->getTwitch()->getMentionsChannel();
+    std::unordered_set<const Message *> known;
+    for (const auto &message : mentions->getMessageSnapshot())
+    {
+        known.insert(message.get());
+    }
+
+    std::vector<MessagePtr> found;
+    for (const auto &message : messages)
+    {
+        // it can be older than the last highlight change
+        getApp()->getHighlights()->refresh(*message);
+        if (message->flags.has(MessageFlag::ShowInMentions) &&
+            known.insert(message.get()).second)
+        {
+            found.push_back(message);
+        }
+    }
+    if (found.empty())
+    {
+        return;
+    }
+    std::ranges::stable_sort(found, {}, [](const auto &message) {
+        return message->serverReceivedTime;
+    });
+
+    // old mentions don't get cut off, and don't push out new ones
+    const auto needed = mentions->messages_.size() + found.size();
+    if (needed > mentions->messages_.limit())
+    {
+        mentions->setExtraMessages(std::max(
+            mentions->extraMessages_,
+            std::min(
+                mentions->extraMessages_ + needed - mentions->messages_.limit(),
+                MAX_EXTRA_MENTIONS)));
+    }
+    mentions->fillInMissingMessages(found);
 }
 
 void Channel::replaceMessage(const MessagePtr &message,

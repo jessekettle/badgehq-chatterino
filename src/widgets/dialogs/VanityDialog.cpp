@@ -4558,7 +4558,7 @@ void VanityDialog::populateBadgeHQChoices()
                 snapshot->lists()[static_cast<size_t>(badgehq::Feed::BadgeHQ)])
         {
             for (const auto &[badge, section] :
-                 badgehq::lockedBadges(list->catalog, own, this->badgeHQSales_))
+                 badgehq::lockedBadges(*list, own, this->badgeHQSales_))
             {
                 auto shortName = badge.title;
                 if (section != u"Supporter badges" &&
@@ -4606,6 +4606,13 @@ void VanityDialog::populateBadgeHQChoices()
 
 void VanityDialog::loadBadgeHQSales()
 {
+    const auto snapshot = getApp()->getBadgeHQBadges()->snapshot();
+    if (const auto &list =
+            snapshot->lists()[static_cast<size_t>(badgehq::Feed::BadgeHQ)];
+        list && list->available)
+    {
+        return;
+    }
     // nothing limited is listed until these are in
     for (const auto &sale :
          {QStringLiteral("miami"), QStringLiteral("christmas")})

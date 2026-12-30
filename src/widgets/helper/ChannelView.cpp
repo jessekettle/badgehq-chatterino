@@ -4039,28 +4039,32 @@ void ChannelView::refreshHighlights()
 
     const auto *highlights = getApp()->getHighlights();
     const auto mentions = getApp()->getTwitch()->getMentionsChannel();
-    // only real chats add to the mentions, not usercards or searches
-    const bool addsMentions = this->split_ != nullptr &&
-                              this->parentWidget() == this->split_ &&
-                              this->underlyingChannel_ != mentions;
-    std::vector<MessagePtr> newMentions;
     const auto refresh = [&](const std::vector<MessagePtr> &messages) {
         for (const auto &message : messages)
         {
-            const bool was = message->flags.has(MessageFlag::ShowInMentions);
             highlights->refresh(*message);
-            if (addsMentions && !was &&
-                message->flags.has(MessageFlag::ShowInMentions))
-            {
-                newMentions.push_back(message);
-            }
         }
     };
-    refresh(this->underlyingChannel_->getMessageSnapshot());
-    refresh(this->channel_->getMessageSnapshot());
-    if (!newMentions.empty())
+    const auto source = this->underlyingChannel_->getMessageSnapshot();
+    const auto shown = this->channel_->getMessageSnapshot();
+    refresh(source);
+    refresh(shown);
+    // there might not be a tab for them
+    refresh(mentions->getMessageSnapshot());
+
+    // only real chats add to the mentions, not usercards or searches
+    const auto type = this->underlyingChannel_->getType();
+    if (this->split_ != nullptr && this->parentWidget() == this->split_ &&
+        (this->underlyingChannel_->isTwitchOrKickChannel() ||
+         type == Channel::Type::YouTube || type == Channel::Type::TikTok ||
+         type == Channel::Type::Multi) &&
+        type != Channel::Type::TwitchMentions &&
+        type != Channel::Type::TwitchLive &&
+        type != Channel::Type::TwitchAutomod &&
+        type != Channel::Type::TwitchActivity)
     {
-        mentions->fillInMissingMessages(newMentions);
+        Channel::addToMentions(source);
+        Channel::addToMentions(shown);
     }
 
     // filters can ask for highlighted messages

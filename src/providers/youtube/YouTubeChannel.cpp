@@ -1183,6 +1183,7 @@ void YouTubeChannel::receiveMessages(
     if (!history.empty())
     {
         this->fillInMissingMessages(history);
+        Channel::addToMentions(history);
     }
 }
 

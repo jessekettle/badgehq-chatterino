@@ -416,7 +416,8 @@ TEST(BadgeHQData, chatOrder)
 
 TEST(BadgeHQData, lockedBadges)
 {
-    const std::vector<OwnedBadge> catalog{
+    List list;
+    list.catalog = {
         {.id = "partner"},      {.id = "mega_supporter"},
         {.id = "supporter"},    {.id = "supporter_animated"},
         {.id = "flag_uk"},      {.id = "gem_holographic"},
@@ -425,7 +426,7 @@ TEST(BadgeHQData, lockedBadges)
     };
     const auto ids = [&](const OwnBadges &own, const QSet<QString> &sales) {
         QStringList out;
-        for (const auto &locked : lockedBadges(catalog, own, sales))
+        for (const auto &locked : lockedBadges(list, own, sales))
         {
             out.append(locked.badge.id);
         }
@@ -440,6 +441,38 @@ TEST(BadgeHQData, lockedBadges)
     EXPECT_EQ(ids(own, {"miami"}),
               QStringList({"mega_supporter", "miami_sunset", "gem_ruby",
                            "gem_holographic"}));
+}
+
+TEST(BadgeHQData, availableFromSite)
+{
+    const auto list = parseList(Feed::BadgeHQ, R"json({
+        "badges": [
+            {"id": "gem_ruby", "tooltip": "BadgeHQ Ruby Supporter",
+             "images": {"1x": "https://www.badgehq.xyz/badges/v1/a.png"}},
+            {"id": "ny_comet", "tooltip": "BadgeHQ Comet",
+             "images": {"1x": "https://www.badgehq.xyz/badges/v1/b.png"}},
+            {"id": "miami_sunset", "tooltip": "BadgeHQ Miami Sunset",
+             "images": {"1x": "https://www.badgehq.xyz/badges/v1/c.png"}}
+        ],
+        "available": [
+            {"section": "New Year", "badges": ["ny_comet", "not_listed"]},
+            {"section": "Gemstone badges", "badges": ["gem_ruby"]}
+        ],
+        "users": {}
+    })json");
+    ASSERT_NE(list, nullptr);
+
+    // the sales don't matter, the site already said
+    const auto locked = lockedBadges(*list, {}, {"miami"});
+    ASSERT_EQ(locked.size(), 2U);
+    EXPECT_EQ(locked[0].badge.id, "ny_comet");
+    EXPECT_EQ(locked[0].badge.title, "Comet");
+    EXPECT_EQ(locked[0].section, "New Year");
+    EXPECT_EQ(locked[1].badge.id, "gem_ruby");
+
+    OwnBadges own;
+    own.badges = {{.id = "ny_comet"}};
+    EXPECT_EQ(lockedBadges(*list, own, {}).size(), 1U);
 }
 
 TEST(BadgeHQData, switches)

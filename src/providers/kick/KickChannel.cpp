@@ -1033,6 +1033,7 @@ void KickChannel::loadChannelHistory()
             if (getSettings()->loadTwitchMessageHistoryOnConnect)
             {
                 self->fillInMissingMessages(messages);
+                Channel::addToMentions(messages);
             }
         });
 }

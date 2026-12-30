@@ -151,6 +151,24 @@ bool parseBadgeHQ(const QJsonObject &root, List &list)
         }
     }
 
+    if (root.value("available").isArray())
+    {
+        auto &available = list.available.emplace();
+        for (const auto &value : root.value("available").toArray())
+        {
+            const auto object = value.toObject();
+            AvailableBadges section{
+                .section = object.value("section").toString(),
+                .ids = {},
+            };
+            for (const auto &id : object.value("badges").toArray())
+            {
+                section.ids.append(id.toString());
+            }
+            available.push_back(std::move(section));
+        }
+    }
+
     list.orders = parseStringLists(root.value("orders"));
     list.hidden = parseStringLists(root.value("hidden"));
     return true;
@@ -475,10 +493,27 @@ std::optional<OwnBadges> parseOwnBadges(const QByteArray &payload)
     return own;
 }
 
-std::vector<LockedBadge> lockedBadges(const std::vector<OwnedBadge> &catalog,
-                                      const OwnBadges &own,
+std::vector<LockedBadge> lockedBadges(const List &list, const OwnBadges &own,
                                       const QSet<QString> &sales)
 {
+    if (list.available)
+    {
+        std::vector<LockedBadge> locked;
+        for (const auto &[section, ids] : *list.available)
+        {
+            for (const auto &id : ids)
+            {
+                const auto it =
+                    std::ranges::find(list.catalog, id, &OwnedBadge::id);
+                if (it != list.catalog.end() && own.find(id) == nullptr)
+                {
+                    locked.push_back({*it, section});
+                }
+            }
+        }
+        return locked;
+    }
+
     static const QStringList tiers{"supporter", "super_supporter",
                                    "mega_supporter", "top_supporter"};
     static const QHash<QString, QString> saleOf{
@@ -518,7 +553,7 @@ std::vector<LockedBadge> lockedBadges(const std::vector<OwnedBadge> &catalog,
     };
 
     std::vector<LockedBadge> locked;
-    for (const auto &badge : catalog)
+    for (const auto &badge : list.catalog)
     {
         const auto section = rank(badge.id).first;
         const auto sale = saleOf.constFind(badge.id);

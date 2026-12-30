@@ -55,6 +55,12 @@ struct OwnedBadge {
     QString image;
 };
 
+/// A heading and the badges under it that can be had right now
+struct AvailableBadges {
+    QString section;
+    QStringList ids;
+};
+
 struct Source {
     QString id;
     QString name;
@@ -78,6 +84,8 @@ struct List {
     QHash<QString, QStringList> hidden;
     /// Every badge there is
     std::vector<OwnedBadge> catalog;
+    /// What the site offers right now, nullopt if it doesn't say
+    std::optional<std::vector<AvailableBadges>> available;
 
     /// Third party list only
     std::vector<Source> sources;
@@ -113,10 +121,9 @@ struct LockedBadge {
     QString section;
 };
 
-/// Badges from `catalog` that can be had right now but aren't owned, supporter
-/// ones first. `sales` are the limited time sales that are on.
-std::vector<LockedBadge> lockedBadges(const std::vector<OwnedBadge> &catalog,
-                                      const OwnBadges &own,
+/// Badges that can be had right now but aren't owned. `sales` are the limited
+/// time sales that are on, for when the site doesn't say what's available.
+std::vector<LockedBadge> lockedBadges(const List &list, const OwnBadges &own,
                                       const QSet<QString> &sales);
 
 /// IDs in the badge list of what's worn, staff badge first

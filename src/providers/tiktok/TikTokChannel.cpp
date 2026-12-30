@@ -374,6 +374,7 @@ void TikTokChannel::receive(quint64 generation, tiktok::Batch batch)
                 return a->serverReceivedTime < b->serverReceivedTime;
             });
         this->fillInMissingMessages(history);
+        Channel::addToMentions(history);
         history.clear();
     };
     for (auto &event : batch.events)

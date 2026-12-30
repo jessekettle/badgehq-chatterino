@@ -3871,21 +3871,7 @@ void TwitchChannel::loadRecentMessages()
             tc->addMessagesAtStart(messages);
             tc->loadingRecentMessages_.clear();
 
-            std::vector<MessagePtr> msgs;
-            for (const auto &msg : messages)
-            {
-                const auto highlighted =
-                    msg->flags.has(MessageFlag::Highlighted);
-                const auto showInMentions =
-                    msg->flags.has(MessageFlag::ShowInMentions);
-                if (highlighted && showInMentions)
-                {
-                    msgs.push_back(msg);
-                }
-            }
-
-            getApp()->getTwitch()->getMentionsChannel()->fillInMissingMessages(
-                msgs);
+            Channel::addToMentions(messages);
         },
         [weak]() {
             auto shared = weak.lock();
@@ -3939,6 +3925,7 @@ void TwitchChannel::loadRecentMessagesReconnect()
             }
 
             shared->fillInMissingMessages(messages);
+            Channel::addToMentions(messages);
             shared->loadingRecentMessages_.clear();
         },
         [weak]() {

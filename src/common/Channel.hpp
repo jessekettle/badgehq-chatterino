@@ -140,6 +140,8 @@ public:
 
     /// Inserts the given messages in order by Message::serverReceivedTime.
     void fillInMissingMessages(const std::vector<MessagePtr> &messages);
+    /// Puts the ones that match a highlight in the mentions, by time
+    static void addToMentions(const std::vector<MessagePtr> &messages);
 
     void addOrReplaceTimeout(MessagePtr message, const QDateTime &now) final;
     void addOrReplaceClearChat(MessagePtr message, const QDateTime &now) final;
