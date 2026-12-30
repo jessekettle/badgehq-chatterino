@@ -6,6 +6,7 @@
 #include "controllers/accounts/AccountController.hpp"
 #include "messages/Image.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/badgehq/BadgeHQChatBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
@@ -103,11 +104,26 @@ const auto BADGEHQ_STAFF_PREFIX = QStringLiteral("staff:");
 const auto BADGEHQ_LOCKED_PREFIX = QStringLiteral("locked:");
 
 struct PreviewBadge {
-    QString key;
-    QString slot;
-    QString name;
     ImagePtr image;
+    /// Drawn over the badge
+    ImagePtr frame;
+    QColor background;
 };
+
+EmotePtr badgeEmote(const QString &name, const ImagePtr &image)
+{
+    return std::make_shared<const Emote>(Emote{
+        .name = {name},
+        .images = ImageSet{image},
+        .tooltip = {name},
+        .homePage = {},
+    });
+}
+
+EmotePtr badgeEmote(const QString &name, const QString &url)
+{
+    return badgeEmote(name, Image::fromUrl(Url{url}, 1, QSize{26, 26}));
+}
 
 struct TwitchColorChoice {
     const char *name;
@@ -670,17 +686,27 @@ protected:
             const auto pixmap = badge.image == nullptr
                                     ? std::optional<QPixmap>{}
                                     : badge.image->pixmapOrLoad();
+            const QRect rect{qRound(x), top, badgeSize, badgeSize};
             if (pixmap && !pixmap->isNull())
             {
-                painter.drawPixmap(QRect{qRound(x), top, badgeSize, badgeSize},
-                                   *pixmap, pixmap->rect());
+                if (badge.background.isValid())
+                {
+                    painter.fillRect(rect, badge.background);
+                }
+                painter.drawPixmap(rect, *pixmap, pixmap->rect());
+                const auto frame = badge.frame == nullptr
+                                       ? std::optional<QPixmap>{}
+                                       : badge.frame->pixmapOrLoad();
+                if (frame && !frame->isNull())
+                {
+                    painter.drawPixmap(rect, *frame, frame->rect());
+                }
             }
             else
             {
                 auto placeholder = getTheme()->window.text;
                 placeholder.setAlpha(32);
-                painter.fillRect(QRect{qRound(x), top, badgeSize, badgeSize},
-                                 placeholder);
+                painter.fillRect(rect, placeholder);
             }
             x += badgeSize;
             if (i + 1 < this->badges_.size())
@@ -729,11 +755,14 @@ private:
     {
         for (const auto &badge : this->badges_)
         {
-            if (badge.image != nullptr &&
-                ((!badge.image->loaded() && !badge.image->isEmpty()) ||
-                 badge.image->animated()))
+            for (const auto &image : {badge.image, badge.frame})
             {
-                return true;
+                if (image != nullptr &&
+                    ((!image->loaded() && !image->isEmpty()) ||
+                     image->animated()))
+                {
+                    return true;
+                }
             }
         }
 
@@ -1784,7 +1813,7 @@ VanityDialog::VanityDialog(std::shared_ptr<TwitchChannel> channel,
                 this->paintGrid_->updateChoiceVisual(paintID, true);
             }
             if (this->preview_ != nullptr &&
-                SeventvPaints::normalizePaintID(this->selectedSevenTVPaint_) ==
+                SeventvPaints::normalizePaintID(this->shownPaintId()) ==
                     paintID)
             {
                 this->preview_->invalidatePaintPreview();
@@ -1870,6 +1899,7 @@ VanityDialog::VanityDialog(std::shared_ptr<TwitchChannel> channel,
         this->loadTwitchState();
         this->loadLayoutState();
         this->loadSevenTVState();
+        this->loadProfile();
         this->populateCurrentTab();
         this->refreshPreview();
     });
@@ -4905,12 +4935,18 @@ void VanityDialog::loadOrder()
         return;
     }
     this->loadBadgeHQState();
-    if (!this->orderProfile_.isEmpty() || this->orderRequestInFlight_)
+    this->loadProfile();
+    this->showOrder();
+}
+
+void VanityDialog::loadProfile()
+{
+    if (!this->profile_.isEmpty() || this->profileRequestInFlight_ ||
+        this->accountLogin_.isEmpty())
     {
-        this->showOrder();
         return;
     }
-    this->orderRequestInFlight_ = true;
+    this->profileRequestInFlight_ = true;
     this->orderView_->setMessage(QStringLiteral("Loading your badges..."));
     NetworkRequest(QStringLiteral("https://www.badgehq.xyz/api/user/") +
                    this->accountLogin_.toLower())
@@ -4919,12 +4955,20 @@ void VanityDialog::loadOrder()
         .maximumResponseSize(8 * 1024 * 1024)
         .caller(this)
         .onSuccess([this](const NetworkResult &result) {
-            this->orderRequestInFlight_ = false;
-            this->orderProfile_ = result.parseJson();
+            this->profileRequestInFlight_ = false;
+            this->profile_ = result.parseJson();
+            const auto name = this->profile_["displayName"].toString();
+            if (!this->twitchLoaded_ &&
+                name.compare(this->accountLogin_, Qt::CaseInsensitive) == 0)
+            {
+                this->accountDisplayName_ = name;
+                this->refreshHeaderIdentity();
+            }
             this->showOrder();
+            this->refreshPreview();
         })
         .onError([this](const NetworkResult &result) {
-            this->orderRequestInFlight_ = false;
+            this->profileRequestInFlight_ = false;
             this->orderView_->setMessage(
                 QStringLiteral("Your badges could not be loaded: %1. Open this "
                                "tab again to retry.")
@@ -4935,13 +4979,13 @@ void VanityDialog::loadOrder()
 
 void VanityDialog::showOrder()
 {
-    if (!this->badgeHQ_ || this->orderProfile_.isEmpty() ||
+    if (!this->badgeHQ_ || this->profile_.isEmpty() ||
         this->orderView_->isLoaded())
     {
         return;
     }
     const auto snapshot = getApp()->getBadgeHQBadges()->snapshot();
-    const auto &profile = this->orderProfile_;
+    const auto &profile = this->profile_;
 
     BadgeHQOrderView::Sources sources;
     sources.names = {
@@ -5114,6 +5158,253 @@ void VanityDialog::updateLayoutDirtyState()
     this->layoutTouched_ = this->workingLayout_ != this->originalLayout_;
 }
 
+std::vector<ChatBadge> VanityDialog::chatBadges() const
+{
+    auto *app = getApp();
+    const auto *provider = app->getBadgeHQBadges();
+    if (provider == nullptr)
+    {
+        return {};
+    }
+
+    std::vector<ChatBadge> extra;
+    ChatBadgeChanges changes;
+    const auto add = [&extra](const QString &source, const EmotePtr &emote,
+                              MessageElementFlag flag,
+                              const QColor &background = {}) {
+        if (emote && !emote->images.getImage1()->isEmpty())
+        {
+            extra.push_back({
+                .provider = source,
+                .emote = emote,
+                .flag = flag,
+                .background = background,
+            });
+        }
+    };
+    // what they wear according to their profile, for what isn't known here yet
+    const auto addFromProfile = [&](const QString &source,
+                                    MessageElementFlag flag) {
+        for (const auto &badge :
+             BadgeHQLookView::wornBadges(this->profile_, true))
+        {
+            if (badge.source == source)
+            {
+                add(source, badgeEmote(badge.title, badge.image), flag);
+            }
+        }
+    };
+
+    auto twitchBadges = this->channel_->currentUserBadges(this->accountUserId_);
+    const bool knowsTwitchBadges = this->twitchLoaded_ || !twitchBadges.empty();
+    if (twitchBadges.empty())
+    {
+        const auto addRole = [&](bool has, const char *setID) {
+            if (has)
+            {
+                twitchBadges.emplace_back(QString::fromLatin1(setID),
+                                          QStringLiteral("1"));
+            }
+        };
+        const bool broadcaster = this->channel_->isBroadcaster();
+        const bool leadMod = !broadcaster && this->channel_->isLeadMod();
+        addRole(broadcaster, "broadcaster");
+        addRole(leadMod, "lead_moderator");
+        addRole(!broadcaster && !leadMod && this->channel_->isMod(),
+                "moderator");
+        addRole(this->channel_->isVip(), "vip");
+        addRole(this->channel_->isStaff(), "staff");
+    }
+
+    const auto *tryingOn =
+        this->findTwitchEventBadge(this->previewTwitchEventBadge_);
+    const auto *picked = this->selectedChannelBadge_.isEmpty()
+                             ? this->findGlobalBadge(this->selectedGlobalBadge_)
+                             : this->findChannelBadge(this->selectedChannelBadge_);
+    if (tryingOn != nullptr)
+    {
+        picked = nullptr;
+    }
+    if (this->twitchLoaded_ || tryingOn != nullptr)
+    {
+        twitchBadges = vanity::detail::withSelectedTwitchVanityBadge(
+            std::move(twitchBadges), picked ? picked->setId : QString{},
+            picked ? picked->version : QString{});
+    }
+
+    std::vector<ChatBadge> twitch;
+    std::vector<QString> setIDs;
+    for (const auto &badge : twitchBadges)
+    {
+        auto emote = this->channel_->twitchBadge(badge.key_, badge.value_);
+        if (!emote)
+        {
+            emote = app->getTwitchBadges()->badge(badge.key_, badge.value_);
+        }
+        QColor background;
+        if (badge.key_ == u"moderator" &&
+            getSettings()->useCustomFfzModeratorBadges)
+        {
+            if (auto custom = this->channel_->ffzCustomModBadge())
+            {
+                emote = custom;
+                background = QColor("#34AE0A");
+            }
+        }
+        else if (badge.key_ == u"vip" && getSettings()->useCustomFfzVipBadges)
+        {
+            if (auto custom = this->channel_->ffzCustomVipBadge())
+            {
+                emote = custom;
+            }
+        }
+        if (!emote && picked != nullptr &&
+            badge.key_.compare(picked->setId, Qt::CaseInsensitive) == 0)
+        {
+            emote = badgeEmote(picked->title, picked->image2.isEmpty()
+                                                  ? picked->image1
+                                                  : picked->image2);
+        }
+        if (emote)
+        {
+            setIDs.push_back(badge.key_);
+            twitch.push_back({
+                .provider = QStringLiteral("twitch"),
+                .emote = *emote,
+                .flag = badge.flag_,
+                .background = background,
+            });
+        }
+    }
+    // the chosen one is sorted in with the rest, roles stay in front
+    if (const auto chosen = badgehq::chosenTwitchBadge(setIDs))
+    {
+        const auto it = twitch.begin() + static_cast<ptrdiff_t>(*chosen);
+        extra.push_back(std::move(*it));
+        twitch.erase(it);
+    }
+    if (tryingOn != nullptr)
+    {
+        add(QStringLiteral("twitch"),
+            badgeEmote(tryingOn->name, tryingOn->imageUrl),
+            MessageElementFlag::BadgeVanity);
+    }
+    else if (!knowsTwitchBadges)
+    {
+        addFromProfile(QStringLiteral("twitch"),
+                       MessageElementFlag::BadgeVanity);
+    }
+
+    for (auto &badge :
+         ffzChannelChatBadges(this->channel_.get(), this->accountUserId_))
+    {
+        extra.push_back(std::move(badge));
+    }
+
+    if (this->badgeHQ_)
+    {
+        changes.replaced.insert(QStringLiteral("badgehq"));
+        for (const auto &id :
+             badgehq::wornBadges(*this->badgeHQ_,
+                                 this->previewBadgeHQ_.isEmpty()
+                                     ? this->selectedBadgeHQBadge_
+                                     : this->previewBadgeHQ_,
+                                 this->selectedBadgeHQStaff_))
+        {
+            add(QStringLiteral("badgehq"), provider->ownBadge(id),
+                MessageElementFlag::BadgeBadgeHQ);
+        }
+    }
+
+    const bool lockedMoltorino = !this->previewMoltorinoBadge_.isEmpty();
+    const auto moltorinoBadges = lockedMoltorino
+                                     ? this->moltorinoBadgeCatalog()
+                                     : this->availableMoltorinoBadges();
+    const auto moltorino = std::ranges::find(
+        moltorinoBadges,
+        lockedMoltorino ? this->previewMoltorinoBadge_
+                        : this->selectedMoltorinoBadge_,
+        &MoltorinoSupporterBadge::categoryId);
+    if (moltorino != moltorinoBadges.end())
+    {
+        changes.replaced.insert(QStringLiteral("moltorino"));
+        add(QStringLiteral("moltorino"), moltorino->emote,
+            MessageElementFlag::BadgeMoltorino);
+    }
+
+    const auto sevenTVId = this->selectedSevenTVBadgeId();
+    if (const auto *badge = this->findSevenTVBadge(sevenTVId))
+    {
+        changes.replaced.insert(QStringLiteral("7tv"));
+        add(QStringLiteral("7tv"), badgeEmote(badge->name, badge->imageUrl),
+            MessageElementFlag::BadgeSevenTV);
+    }
+    else if (this->sevenTVLoaded_ &&
+             (sevenTVId.isEmpty() || sevenTVId != this->originalSevenTVBadge_))
+    {
+        changes.replaced.insert(QStringLiteral("7tv"));
+    }
+    else if (!app->getSeventvBadges()->getBadge({this->accountUserId_}))
+    {
+        addFromProfile(QStringLiteral("7tv"), MessageElementFlag::BadgeSevenTV);
+    }
+
+    if (this->orderView_->isLoaded())
+    {
+        const auto look = this->orderView_->look();
+        const auto snapshot = provider->snapshot();
+        auto lists = snapshot->lists();
+        auto &own = lists[static_cast<size_t>(badgehq::Feed::BadgeHQ)];
+        if (own)
+        {
+            own = badgehq::withOrder(
+                own, this->accountUserId_,
+                look.custom ? look.order : QStringList{},
+                {look.off.begin(), look.off.end()});
+            changes.snapshot = std::make_shared<const badgehq::Snapshot>(
+                std::move(lists),
+                getSettings()->badgehqChatOrder.getValue().split(
+                    u',', Qt::SkipEmptyParts));
+        }
+    }
+
+    auto badges = std::move(twitch);
+    for (auto &badge :
+         resolveChatBadges(*provider,
+                           {
+                               .userID = this->accountUserId_,
+                               .login = this->accountLogin_,
+                               .isCurrentUser = true,
+                           },
+                           extra, false, changes))
+    {
+        badges.push_back(std::move(badge));
+    }
+
+    const auto flags = app->getWindows()->getWordFlags();
+    std::erase_if(badges, [flags](const auto &badge) {
+        return !badge.emote || !flags.has(badge.flag);
+    });
+    return badges;
+}
+
+QString VanityDialog::shownPaintId() const
+{
+    if (this->sevenTVLoaded_)
+    {
+        return this->selectedSevenTVPaintId();
+    }
+    if (getApp()->getSeventvPaints()->getPaint(this->accountLogin_.toLower(),
+                                               false))
+    {
+        return {};
+    }
+    return this->profile_["seventv"]
+        .toObject()["activePaint"]
+        .toObject()["id"]
+        .toString();
+}
+
 void VanityDialog::refreshPreview()
 {
     if (this->preview_ == nullptr)
@@ -5121,311 +5412,28 @@ void VanityDialog::refreshPreview()
         return;
     }
     QVector<PreviewBadge> badges;
-    const auto addBadge = [&badges](QString key, QString provider,
-                                    const EmotePtr &emote) {
-        if (emote && !emote->images.getImage1()->isEmpty())
-        {
-            const auto title = emote->tooltip.string.isEmpty()
-                                   ? emote->name.string
-                                   : emote->tooltip.string;
-            const auto slot = vanity::detail::badgeOrderSlot(key);
-            badges.push_back({std::move(key), slot,
-                              provider + QStringLiteral(": ") + title,
-                              emote->images.getImage1()});
-        }
-    };
-    const auto addUrl = [&badges](QString key, QString name,
-                                  const QString &url) {
-        if (!url.isEmpty())
-        {
-            const auto slot = vanity::detail::badgeOrderSlot(key);
-            badges.push_back({std::move(key), slot, std::move(name),
-                              Image::fromUrl(Url{url}, 1, QSize{26, 26})});
-        }
-    };
-
-    auto twitchBadges =
-        this->channel_ == nullptr
-            ? std::vector<TwitchBadge>{}
-            : this->channel_->currentUserBadges(this->accountUserId_);
-    if (twitchBadges.empty() && this->channel_ != nullptr)
+    for (const auto &badge : this->chatBadges())
     {
-        if (this->channel_->isBroadcaster())
-        {
-            twitchBadges.emplace_back(QStringLiteral("broadcaster"),
-                                      QStringLiteral("1"));
-        }
-        else if (this->channel_->isLeadMod())
-        {
-            twitchBadges.emplace_back(QStringLiteral("lead_moderator"),
-                                      QStringLiteral("1"));
-        }
-        else if (this->channel_->isMod())
-        {
-            twitchBadges.emplace_back(QStringLiteral("moderator"),
-                                      QStringLiteral("1"));
-        }
-        if (this->channel_->isVip())
-        {
-            twitchBadges.emplace_back(QStringLiteral("vip"),
-                                      QStringLiteral("1"));
-        }
-        if (this->channel_->isStaff())
-        {
-            twitchBadges.emplace_back(QStringLiteral("staff"),
-                                      QStringLiteral("1"));
-        }
+        badges.push_back({
+            .image = badge.emote->images.getImage(2.F),
+            .frame = badge.frame.isEmpty() ? nullptr
+                                           : Image::fromUrl(Url{badge.frame}),
+            .background = badge.background,
+        });
     }
 
-    const auto effectiveGlobalBadge = this->selectedChannelBadge_.isEmpty()
-                                          ? this->selectedGlobalBadge_
-                                          : QString{};
-    const auto *effectiveSelectedBadge =
-        this->selectedChannelBadge_.isEmpty()
-            ? this->findGlobalBadge(effectiveGlobalBadge)
-            : this->findChannelBadge(this->selectedChannelBadge_);
-    if (this->twitchLoaded_ || !this->previewTwitchEventBadge_.isEmpty())
-    {
-        twitchBadges = vanity::detail::withSelectedTwitchVanityBadge(
-            std::move(twitchBadges),
-            this->previewTwitchEventBadge_.isEmpty() &&
-                    effectiveSelectedBadge != nullptr
-                ? effectiveSelectedBadge->setId
-                : QString{},
-            this->previewTwitchEventBadge_.isEmpty() &&
-                    effectiveSelectedBadge != nullptr
-                ? effectiveSelectedBadge->version
-                : QString{});
-    }
-
-    QSet<QString> addedTwitchKeys;
-    for (const auto &badge : twitchBadges)
-    {
-        std::optional<EmotePtr> emote;
-        if (this->channel_ != nullptr)
-        {
-            emote = this->channel_->twitchBadge(badge.key_, badge.value_);
-        }
-        if (!emote)
-        {
-            emote =
-                getApp()->getTwitchBadges()->badge(badge.key_, badge.value_);
-        }
-        const auto key = QStringLiteral("t:") + badge.key_.toLower();
-        if (emote)
-        {
-            addBadge(key, QStringLiteral("Twitch"), *emote);
-            addedTwitchKeys.insert(key);
-        }
-    }
-    if (this->previewTwitchEventBadge_.isEmpty() &&
-        effectiveSelectedBadge != nullptr)
-    {
-        const auto key = QStringLiteral("t:") +
-                         effectiveSelectedBadge->setId.toLower();
-        if (!addedTwitchKeys.contains(key))
-        {
-            addUrl(key,
-                   QStringLiteral("Twitch: ") +
-                       effectiveSelectedBadge->title,
-                   effectiveSelectedBadge->image2.isEmpty()
-                       ? effectiveSelectedBadge->image1
-                       : effectiveSelectedBadge->image2);
-            addedTwitchKeys.insert(key);
-        }
-    }
-    else if (const auto *preview =
-                 this->findTwitchEventBadge(
-                     this->previewTwitchEventBadge_))
-    {
-        const auto key = QStringLiteral("t:") + preview->id;
-        if (!addedTwitchKeys.contains(key))
-        {
-            addUrl(key, QStringLiteral("Twitch: ") + preview->name,
-                   preview->imageUrl);
-            addedTwitchKeys.insert(key);
-        }
-    }
-    if (auto badge =
-            getApp()->getChatterinoBadges()->getBadge({this->accountUserId_}))
-    {
-        addBadge(QStringLiteral("c"), QStringLiteral("Chatterino"), *badge);
-    }
-    for (const auto &badge :
-         getApp()->getFfzBadges()->getUserBadges({this->accountUserId_}))
-    {
-        addBadge(QStringLiteral("ff"), QStringLiteral("FrankerFaceZ"),
-                 badge.emote);
-    }
-    if (auto *ffzAp = getApp()->getFfzApBadges())
-    {
-        if (auto badge = ffzAp->getBadge({this->accountUserId_}))
-        {
-            addBadge(QStringLiteral("fa"), QStringLiteral("FFZ:AP"),
-                     badge->emote);
-        }
-    }
-    if (this->channel_)
-    {
-        for (const auto &badge :
-             this->channel_->ffzChannelBadges(this->accountUserId_))
-        {
-            addBadge(QStringLiteral("ff"), QStringLiteral("FrankerFaceZ"),
-                     badge.emote);
-        }
-    }
-    if (auto badge =
-            getApp()->getBttvBadges()->getBadge({this->accountUserId_}))
-    {
-        addBadge(QStringLiteral("bt"), QStringLiteral("BetterTTV"), *badge);
-    }
-    if (auto *provider = getApp()->getBluzyrinoBadges())
-    {
-        for (const auto &badge : provider->getBadges({this->accountUserId_}))
-        {
-            addBadge(QStringLiteral("bl"), QStringLiteral("Bluzyrino"), badge);
-        }
-    }
-    if (auto *provider = getApp()->getJilChatBadges();
-        provider != nullptr && getSettings()->showBadgesJilChat)
-    {
-        for (const auto &badge : provider->getBadges({this->accountUserId_}))
-        {
-            addBadge(QStringLiteral("jc"), QStringLiteral("JilChat"), badge);
-        }
-    }
-    if (auto *provider = getApp()->getWydiosBadges();
-        provider != nullptr && getSettings()->showBadgesWydios)
-    {
-        for (const auto &badge : provider->getBadges({this->accountUserId_}))
-        {
-            addBadge(QStringLiteral("wy"), QStringLiteral("Wydios"), badge);
-        }
-    }
-    if (auto *provider = getApp()->getBadgeHQBadges();
-        provider != nullptr && getSettings()->showBadgesBadgeHQ)
-    {
-        if (this->badgeHQ_)
-        {
-            for (const auto &id :
-                 badgehq::wornBadges(*this->badgeHQ_,
-                                     this->previewBadgeHQ_.isEmpty()
-                                         ? this->selectedBadgeHQBadge_
-                                         : this->previewBadgeHQ_,
-                                     this->selectedBadgeHQStaff_))
-            {
-                addBadge(QStringLiteral("bh"), QStringLiteral("BadgeHQ"),
-                         provider->ownBadge(id));
-            }
-        }
-        else
-        {
-            for (const auto &badge :
-                 provider->getBadges({this->accountUserId_}))
-            {
-                addBadge(QStringLiteral("bh"), QStringLiteral("BadgeHQ"),
-                         badge);
-            }
-        }
-    }
-    if (getApp()->getMoltorinoSupporterBadges() != nullptr)
-    {
-        const bool previewingLockedBadge =
-            !this->previewMoltorinoBadge_.isEmpty();
-        const auto moltorinoBadges = previewingLockedBadge
-                                         ? this->moltorinoBadgeCatalog()
-                                         : this->availableMoltorinoBadges();
-        const auto selectedId = previewingLockedBadge
-                                    ? this->previewMoltorinoBadge_
-                                    : this->selectedMoltorinoBadge_;
-        auto selected = std::ranges::find(
-            moltorinoBadges, selectedId,
-            &MoltorinoSupporterBadge::categoryId);
-        if (selected != moltorinoBadges.end())
-        {
-            addBadge(QStringLiteral("m"), QStringLiteral("Moltorino"),
-                     selected->emote);
-        }
-    }
-    const auto selectedSevenTVBadge = this->selectedSevenTVBadgeId();
-    if (const auto *badge = this->findSevenTVBadge(selectedSevenTVBadge))
-    {
-        addUrl(QStringLiteral("7"), QStringLiteral("7TV: ") + badge->name,
-               badge->imageUrl);
-    }
-    else if (!this->sevenTVLoaded_ ||
-             (!selectedSevenTVBadge.isEmpty() &&
-              selectedSevenTVBadge == this->originalSevenTVBadge_))
-    {
-        if (auto activeSevenTVBadge =
-                getApp()->getSeventvBadges()->getBadge({this->accountUserId_}))
-        {
-            addBadge(QStringLiteral("7"), QStringLiteral("7TV"),
-                     *activeSevenTVBadge);
-        }
-    }
-    if (auto *homies = getApp()->getHomiesBadges())
-    {
-        const auto homiesBadges = homies->getBadges(this->accountUserId_);
-        for (int i = 0; i < int(homiesBadges.size()); ++i)
-        {
-            addBadge(i == 0 ? QStringLiteral("hc") : QStringLiteral("hs"),
-                     QStringLiteral("Homies"), homiesBadges.at(i));
-        }
-    }
-
-    // the other sources BadgeHQ knows
-    static const QHash<QString, QString> providers{
-        {"c", "chatterino"}, {"ff", "ffz"},      {"fa", "ffzap"},
-        {"bt", "bttv"},      {"bl", "bluzyrino"}, {"jc", "jilchat"},
-        {"wy", "wydios"},    {"bh", "badgehq"},  {"m", "moltorino"},
-        {"7", "7tv"},        {"hc", "homies"},   {"hs", "homies-sup"},
-    };
-    for (const auto &badge :
-         BadgeHQLookView::wornBadges(this->orderProfile_, true))
-    {
-        if (badge.source != u"twitch" &&
-            std::ranges::find(providers, badge.source) == providers.end())
-        {
-            addUrl(QStringLiteral("x:") + badge.source, badge.title,
-                   badge.image->url().string);
-        }
-    }
-
-    const auto look = this->shownLook();
-    const QStringList off(look.off.begin(), look.off.end());
-    const auto providerOf = [](const PreviewBadge &badge) {
-        return badge.key.startsWith(u"x:")
-                   ? badge.key.mid(2)
-                   : providers.value(badge.key, QStringLiteral("twitch"));
-    };
-    badges.removeIf([&](const PreviewBadge &badge) {
-        return badgehq::isHidden(off, providerOf(badge));
-    });
-    std::ranges::stable_sort(badges, {}, [&](const PreviewBadge &badge) {
-        // roles in this channel always come first
-        return badge.key.startsWith(u"t:") &&
-                       badgehq::isChannelBadgeSet(
-                           QStringView(badge.key).mid(2))
-                   ? qsizetype{-1}
-                   : look.order.indexOf(providerOf(badge));
-    });
-
-    const auto paintId = this->sevenTVLoaded_
-                             ? this->selectedSevenTVPaintId()
-                             : QString{};
+    const auto paintId = this->shownPaintId();
     if (!paintId.isEmpty())
     {
         getApp()->getSeventvPaints()->loadPaintByID(paintId);
     }
-    const bool useActivePaint = !this->sevenTVLoaded_;
     this->preview_->setPreview(this->accountDisplayName_, this->accountLogin_,
-                               this->selectedColor_, paintId, useActivePaint,
-                               std::move(badges));
+                               this->selectedColor_, paintId,
+                               !this->sevenTVLoaded_, std::move(badges));
     this->refreshOrderName();
     if (this->paintGrid_ != nullptr)
     {
-        this->paintGrid_->setSelected(paintId);
+        this->paintGrid_->setSelected(this->sevenTVLoaded_ ? paintId : QString{});
         this->paintGrid_->setPaintPreview(this->accountDisplayName_,
                                           this->selectedColor_);
     }
@@ -5442,14 +5450,14 @@ void VanityDialog::refreshPreview()
 
 void VanityDialog::refreshOrderName()
 {
-    const auto paintId =
-        this->sevenTVLoaded_ ? this->selectedSevenTVPaintId() : QString{};
+    const auto paintId = this->shownPaintId();
     auto *paints = getApp()->getSeventvPaints();
     this->orderView_->setName(
         this->accountDisplayName_,
-        this->sevenTVLoaded_
-            ? (paintId.isEmpty() ? nullptr : paints->getPaintByID(paintId))
-            : paints->getPaint(this->accountLogin_.toLower(), false),
+        !paintId.isEmpty()     ? paints->getPaintByID(paintId)
+        : this->sevenTVLoaded_ ? nullptr
+                               : paints->getPaint(this->accountLogin_.toLower(),
+                                                  false),
         this->selectedColor_);
 }
 

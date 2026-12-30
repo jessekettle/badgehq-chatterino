@@ -1,8 +1,10 @@
 #pragma once
 
 #include "messages/MessageElement.hpp"
+#include "providers/badgehq/BadgeHQData.hpp"
 
 #include <QColor>
+#include <QSet>
 #include <QString>
 
 #include <memory>
@@ -36,13 +38,22 @@ struct ChatBadgeUser {
 std::vector<ChatBadge> ffzChannelChatBadges(const TwitchChannel *channel,
                                             const QString &userID);
 
+/// Changes to a look that aren't saved yet
+struct ChatBadgeChanges {
+    /// Used instead of the provider's one if set
+    badgehq::SnapshotPtr snapshot;
+    /// Sources that only have the badges in `extra`
+    QSet<QString> replaced;
+};
+
 /// All badges to draw for a user, in order. `extra` are badges that aren't in
 /// any list, like the Twitch one ("twitch"), they're sorted in with the rest.
 /// `all` is with the ones that are switched off in the settings.
 std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
                                          const ChatBadgeUser &user,
                                          const std::vector<ChatBadge> &extra,
-                                         bool all = false);
+                                         bool all = false,
+                                         const ChatBadgeChanges &changes = {});
 
 /// A user's badges from every source. They're looked up on layout, so messages
 /// that are already in chat follow the settings and list updates.

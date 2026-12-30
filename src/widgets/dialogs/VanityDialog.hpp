@@ -1,6 +1,7 @@
 #pragma once
 
 #include "widgets/dialogs/BadgeHQOrderView.hpp"
+#include "providers/badgehq/BadgeHQChatBadges.hpp"
 #include "providers/badgehq/BadgeHQData.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
@@ -142,12 +143,19 @@ private:
     /// Keeps the order Moltorino has the same
     void applyOrderToLayout();
     void loadOrder();
+    /// Their profile on BadgeHQ. It has badges and the paint this app only
+    /// knows after they chatted.
+    void loadProfile();
     void showOrder();
     void refreshResetButton();
     void refreshOrderName();
     void saveOrder();
     void updateLayoutDirtyState();
     void refreshPreview();
+    /// Every badge they have in chat, with what's picked in here
+    std::vector<ChatBadge> chatBadges() const;
+    /// Empty for the paint that's already on their name
+    QString shownPaintId() const;
     void refreshHeaderIdentity();
     void refreshConnectionText();
     void save();
@@ -226,9 +234,8 @@ private:
     QLabel *layoutHintLabel_{};
     QPushButton *layoutRetryButton_{};
     BadgeHQOrderView *orderView_{};
-    /// What the account owns and wears on BadgeHQ
-    QJsonObject orderProfile_;
-    bool orderRequestInFlight_ = false;
+    QJsonObject profile_;
+    bool profileRequestInFlight_ = false;
     QPushButton *saveButton_{};
     QPushButton *cancelButton_{};
     QPushButton *resetOrderButton_{};

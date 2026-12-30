@@ -198,15 +198,21 @@ std::vector<ChatBadge> ffzChannelChatBadges(const TwitchChannel *channel,
 std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
                                          const ChatBadgeUser &user,
                                          const std::vector<ChatBadge> &extra,
-                                         bool all)
+                                         bool all,
+                                         const ChatBadgeChanges &changes)
 {
     std::vector<ChatBadge> result;
-    const auto snapshot = provider.snapshot();
+    const auto snapshot =
+        changes.snapshot ? changes.snapshot : provider.snapshot();
     const auto switches = all ? badgehq::Switches{} : provider.switches();
 
     const auto found = snapshot->badges(user.userID, user.login, switches);
     for (const auto &badge : found)
     {
+        if (changes.replaced.contains(badge->provider))
+        {
+            continue;
+        }
         result.push_back({
             .provider = badge->provider,
             .emote = provider.emote(badge),
@@ -221,9 +227,10 @@ std::vector<ChatBadge> resolveChatBadges(const BadgeHQBadges &provider,
     {
         // 7TV badges only ever come from 7TV
         const bool use =
-            native == u"7tv"
-                ? snapshot->allowed(native, user.userID, switches)
-                : snapshot->needsNative(native, user.userID, found, switches);
+            !changes.replaced.contains(native) &&
+            (native == u"7tv"
+                 ? snapshot->allowed(native, user.userID, switches)
+                 : snapshot->needsNative(native, user.userID, found, switches));
         if (use)
         {
             appendNative(result, native, user);
