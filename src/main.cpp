@@ -59,17 +59,6 @@ using namespace chatterino;
 
 int main(int argc, char **argv)
 {
-#ifdef MOLTORINO_VELOPACK_ENABLED
-    try
-    {
-        Velopack::VelopackApp::Build().SetAutoApplyOnStartup(false).Run();
-    }
-    catch (const std::exception &error)
-    {
-        std::cerr << "Velopack startup failed: " << error.what() << '\n';
-    }
-#endif
-
 #ifdef Q_OS_WIN
     // The installer runs these and waits for them to finish
     for (const auto *hook : {"--veloapp-install", "--veloapp-updated",
@@ -83,6 +72,27 @@ int main(int argc, char **argv)
             }
             return 0;
         }
+    }
+#endif
+
+#ifdef MOLTORINO_VELOPACK_ENABLED
+    try
+    {
+        // for when the PC shut down before it could go in
+        bool apply = argc == 1;
+#    ifdef Q_OS_WIN
+        if (argc == 1 && openAfterRunningUpdate())
+        {
+            return 0;
+        }
+        apply = (apply || (argc == 2 && !std::strcmp(argv[1], "--autorun"))) &&
+                !hasOtherOpenWindows();
+#    endif
+        Velopack::VelopackApp::Build().SetAutoApplyOnStartup(apply).Run();
+    }
+    catch (const std::exception &error)
+    {
+        std::cerr << "Velopack startup failed: " << error.what() << '\n';
     }
 #endif
 

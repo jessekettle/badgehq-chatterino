@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QObject>
-#include <QElapsedTimer>
 #include <QPointer>
 #include <QProcessEnvironment>
 #include <QThreadPool>
@@ -76,7 +75,6 @@ private:
         QString packageVersion;
         QString summaryMarkdown;
         QString feedBaseUrl;
-        int minimumUpdaterVersion{2};
         bool rollback{};
     };
 
@@ -98,7 +96,6 @@ private:
                              bool userInitiated, int generation);
     void finishNoUpdate(int generation, bool userInitiated);
     void finishReady(int generation, PendingUpdate update);
-    void revalidateDownloadedUpdate();
     void finishError(int generation, QString message, bool userInitiated);
     void updateProgress(int generation, int progress);
 
@@ -109,7 +106,6 @@ private:
     void loadPendingState();
     void savePendingState() const;
     void clearPendingState();
-    void cleanupLegacyUpdaterArtifacts() const;
     QString installedPackageVersion() const;
     bool hasStagedPackage() const;
     static std::optional<bool> shouldAcceptPackageVersion(
@@ -129,8 +125,6 @@ private:
     bool applyScheduled_{};
     bool restartRequested_{};
     bool quitCoordinated_{};
-    bool pendingValidatedThisRun_{};
-    bool showReadyDialogAfterValidation_{};
     bool deferUpdateForExplicitRestart_{};
     std::optional<QProcessEnvironment> restartEnvironment_;
 
@@ -138,8 +132,6 @@ private:
     std::optional<PendingUpdate> pendingUpdate_;
     QTimer pollTimer_;
     QTimer retryTimer_;
-    QTimer readyValidationTimer_;
-    QElapsedTimer pendingValidationAge_;
     QThreadPool updatePool_;
     QPointer<UpdateDialog> updateDialog_;
 };

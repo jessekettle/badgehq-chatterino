@@ -24,6 +24,11 @@ bool isRegisteredForStartup();
 void setRegisteredForStartup(bool isRegistered);
 void repairStartupRegistration();
 
+/// Whether another copy of this same exe has a window open
+bool hasOtherOpenWindows();
+/// If an update is going in right now, has it open the app once it's done
+bool openAfterRunningUpdate();
+
 namespace detail {
 QString windowsStartupCommand(const QString &exePath);
 void repairStartupRegistration(QSettings &settings, const QString &exePath);

@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QSettings>
@@ -19,6 +20,7 @@
 #    include <Ole2.h>
 #    include <ShellScalingApi.h>
 #    include <Shlwapi.h>
+#    include <TlHelp32.h>
 #    include <VersionHelpers.h>
 
 namespace chatterino {
@@ -147,6 +149,95 @@ void setRegisteredForStartup(bool isRegistered)
     {
         settings.remove(RUN_VALUE);
     }
+}
+
+namespace {
+
+QString processPath(DWORD pid)
+{
+    QString path;
+    if (HANDLE process =
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid))
+    {
+        wchar_t buffer[1024];
+        DWORD size = std::size(buffer);
+        if (QueryFullProcessImageNameW(process, 0, buffer, &size))
+        {
+            path = QString::fromWCharArray(buffer, size).toLower();
+        }
+        CloseHandle(process);
+    }
+    return path;
+}
+
+}  // namespace
+
+bool openAfterRunningUpdate()
+{
+    const auto updater = QDir::toNativeSeparators(QDir::cleanPath(
+        QDir::fromNativeSeparators(processPath(GetCurrentProcessId())) +
+        "/../../update.exe"));
+    HANDLE processes = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (processes == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    DWORD running = 0;
+    PROCESSENTRY32W entry{.dwSize = sizeof(entry)};
+    for (auto ok = Process32FirstW(processes, &entry); ok && running == 0;
+         ok = Process32NextW(processes, &entry))
+    {
+        if (_wcsicmp(entry.szExeFile, L"Update.exe") == 0 &&
+            processPath(entry.th32ProcessID) == updater)
+        {
+            running = entry.th32ProcessID;
+        }
+    }
+    CloseHandle(processes);
+
+    if (running == 0)
+    {
+        return false;
+    }
+
+    // it closes everything in the app's folder, so this can't run from there
+    const auto opener = QDir::temp().filePath("BadgeHQChatterinoOpen.exe");
+    QFile::remove(opener);
+    if (!QFile::copy(updater, opener))
+    {
+        return false;
+    }
+    // the last argument keeps it from ending up here again
+    return QProcess::startDetached(
+        opener,
+        {"start", "--rootDir",
+         QDir::toNativeSeparators(QFileInfo(updater).absolutePath()),
+         "--waitPid", QString::number(running), "--", "--remote-restart"},
+        QDir::tempPath());
+}
+
+bool hasOtherOpenWindows()
+{
+    struct Search {
+        QString path;
+        bool found = false;
+    };
+    Search search{.path = processPath(GetCurrentProcessId())};
+    EnumWindows(
+        [](HWND window, LPARAM param) -> BOOL {
+            auto &search = *reinterpret_cast<Search *>(param);
+            DWORD pid = 0;
+            GetWindowThreadProcessId(window, &pid);
+            if (IsWindowVisible(window) && pid != GetCurrentProcessId() &&
+                processPath(pid) == search.path)
+            {
+                search.found = true;
+                return FALSE;
+            }
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&search));
+    return search.found;
 }
 
 QString getAssociatedExecutable(AssociationQueryType queryType, LPCWSTR query)

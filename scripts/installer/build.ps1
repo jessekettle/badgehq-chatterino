@@ -1,8 +1,11 @@
 # Makes the Windows installer from a finished build.
-#   build.ps1 -Bin <build folder>\bin [-Output <folder>]
+#   build.ps1 -Bin <build folder>\bin [-Notes <changelog.md>] [-Output <folder>]
+# A release needs the setup file, and the .nupkg and releases.win.json from the
+# packages folder. The app finds updates with those two.
 # Needs the .NET runtime (8 or newer) and the Visual Studio C++ tools.
 param(
     [Parameter(Mandatory)] [string] $Bin,
+    [string] $Notes,
     [string] $Output
 )
 $ErrorActionPreference = 'Stop'
@@ -45,6 +48,9 @@ if (-not (Test-Path $zip)) {
 if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $hash) { throw 'vpk.zip is not the expected file' }
 if (-not (Test-Path "$tools\package")) { Expand-Archive $zip "$tools\package" }
 
+$extra = @()
+if ($Notes) { $extra = '--releaseNotes', (Resolve-Path $Notes).Path }
+
 $env:DOTNET_ROLL_FORWARD = 'Major'
 $packages = "$Output\packages"
 if (Test-Path $packages) { Remove-Item -Recurse -Force $packages }
@@ -53,7 +59,7 @@ dotnet "$tools\package\tools\net8.0\any\vpk.dll" --skip-updates --yes pack `
     --packVersion $version --packDir $stage --mainExe BadgeHQChatterino.exe `
     --runtime win-x64 --outputDir $packages --icon "$repo\resources\icon.ico" `
     --splashImage "$PSScriptRoot\splash.png" --splashProgressColor '#9b6cff' `
-    --aumid BadgeHQ.Chatterino --shortcuts StartMenuRoot --noPortable --delta None
+    --aumid BadgeHQ.Chatterino --shortcuts StartMenuRoot --noPortable --delta None @extra
 if ($LASTEXITCODE) { throw 'The installer could not be made' }
 
 $setup = "$Output\BadgeHQChatterino-$version-setup.exe"

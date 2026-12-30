@@ -46,9 +46,9 @@ option(CHATTERINO_UPDATER "Enable legacy Chatterino update checks" OFF)
 mark_as_advanced(CHATTERINO_UPDATER)
 
 option(MOLTORINO_VELOPACK "Enable Velopack updates" OFF)
-# Both updaters install upstream builds over this one
-if(CHATTERINO_UPDATER OR MOLTORINO_VELOPACK)
-    message(FATAL_ERROR "CHATTERINO_UPDATER and MOLTORINO_VELOPACK must stay OFF in BadgeHQ Chatterino.")
+# It installs upstream builds over this one
+if(CHATTERINO_UPDATER)
+    message(FATAL_ERROR "CHATTERINO_UPDATER must stay OFF in BadgeHQ Chatterino.")
 endif()
 set(MOLTORINO_WINDOWS_APP_ID "" CACHE STRING "Windows app ID")
 if(MOLTORINO_WINDOWS_APP_ID)
