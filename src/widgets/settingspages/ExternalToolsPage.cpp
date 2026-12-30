@@ -232,11 +232,12 @@ void ExternalToolsPage::initLayout(GeneralPageView &layout)
         layout.addTitle("Image Uploader");
 
         layout.addDescription(
-            "You can set custom host for uploading images, like imgur.com or "
-            "s-ul.eu.<br>Check " +
+            "Paste or drop an image into the chat box to upload it to "
+            "badgehq.xyz and get a link.<br>To use your own host instead, "
+            "check " +
             formatRichNamedLink("https://chatterino.com/help/image-uploader",
                                 "this guide") +
-            " for help.");
+            ".");
 
         SettingWidget::checkbox("Enable image uploader", s.imageUploaderEnabled)
             ->addTo(layout);

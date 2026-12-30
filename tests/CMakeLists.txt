@@ -137,6 +137,7 @@ add_executable(badgehq-test
     ${CMAKE_CURRENT_LIST_DIR}/src/Test.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQCardStyle.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQData.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/BadgeHQUploader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ChatColors.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/HighlightToggle.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/InputAnimation.cpp

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "util/ImageUploader.hpp"
+
 #include <QMimeData>
 #include <QMutex>
 #include <QString>
@@ -51,10 +53,14 @@ private:
     void sendImageUploadRequest(RawImageData imageData, ChannelPtr channel,
                                 QPointer<ResizingTextEdit> textEdit);
 
-    void handleSuccessfulUpload(const NetworkResult &result,
-                                QString originalFilePath, ChannelPtr channel,
-                                QPointer<ResizingTextEdit> textEdit);
-    void handleFailedUpload(const NetworkResult &result, ChannelPtr channel);
+    void handleSuccessfulUpload(
+        const NetworkResult &result,
+        const imageuploader::detail::UploadConfig &config,
+        QString originalFilePath, ChannelPtr channel,
+        QPointer<ResizingTextEdit> textEdit);
+    void handleFailedUpload(const NetworkResult &result,
+                            const imageuploader::detail::UploadConfig &config,
+                            ChannelPtr channel);
 
     void logToFile(const QString &originalFilePath, const QString &imageLink,
                    const QString &deletionLink, ChannelPtr channel);

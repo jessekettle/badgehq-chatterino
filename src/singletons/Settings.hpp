@@ -1014,15 +1014,17 @@ public:
 
     // Image Uploader
     BoolSetting imageUploaderEnabled = {"/external/imageUploader/enabled",
-                                        false};
-    QStringSetting imageUploaderUrl = {"/external/imageUploader/url", ""};
+                                        true};
+    QStringSetting imageUploaderUrl = {"/external/imageUploader/url",
+                                       "https://www.badgehq.xyz/api/upload"};
     QStringSetting imageUploaderFormField = {
-        "/external/imageUploader/formField", ""};
+        "/external/imageUploader/formField", "file"};
     QStringSetting imageUploaderHeaders = {"/external/imageUploader/headers",
                                            ""};
-    QStringSetting imageUploaderLink = {"/external/imageUploader/link", ""};
+    QStringSetting imageUploaderLink = {"/external/imageUploader/link",
+                                        "{url}"};
     QStringSetting imageUploaderDeletionLink = {
-        "/external/imageUploader/deletionLink", ""};
+        "/external/imageUploader/deletionLink", "{deleteUrl}"};
 
     // Short Uploder
     BoolSetting urlShortenerEnabled = {"/external/urlShortener/enabled", 

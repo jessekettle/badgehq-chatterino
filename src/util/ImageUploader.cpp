@@ -12,6 +12,8 @@
 
 namespace chatterino::imageuploader::detail {
 
+using namespace Qt::StringLiterals;
+
 namespace {
 
 QString parseUrl(const QString &url)
@@ -70,6 +72,56 @@ QStringList parseHeaders(const QJsonObject &headersObj)
     return headerLines;
 }
 
+}
+
+UploadConfig uploadConfig(const Settings &s)
+{
+    const QString badgehqUrl = u"https://www.badgehq.xyz/api/upload"_s;
+    const auto url = s.imageUploaderUrl.getValue().trimmed();
+    if (url.isEmpty() || url == badgehqUrl)
+    {
+        return {
+            .url = badgehqUrl,
+            .formField = u"file"_s,
+            .headers = {},
+            .link = u"{url}"_s,
+            .deletionLink = u"{deleteUrl}"_s,
+            .isBadgeHQ = true,
+        };
+    }
+
+    return {
+        .url = url,
+        .formField = s.imageUploaderFormField.getValue(),
+        .headers = s.imageUploaderHeaders.getValue(),
+        .link = s.imageUploaderLink.getValue(),
+        .deletionLink = s.imageUploaderDeletionLink.getValue(),
+    };
+}
+
+QString uploadErrorMessage(const QString &status, const QJsonObject &response,
+                           bool isBadgeHQ)
+{
+    auto error = response["error"].toString().trimmed();
+    error.truncate(300);
+    if (isBadgeHQ && !error.isEmpty())
+    {
+        return u"Your image wasn't uploaded: "_s + error;
+    }
+
+    auto message = u"An error happened while uploading your image: "_s + status;
+    const auto code = response["code"];
+    if (!code.isUndefined())
+    {
+        auto codeString = code.toVariant().toString();
+        codeString.truncate(20);
+        message += u" - code: "_s + codeString;
+    }
+    if (!error.isEmpty())
+    {
+        message += u" - error: "_s + error;
+    }
+    return message;
 }
 
 QJsonObject exportSettings(const Settings &s)

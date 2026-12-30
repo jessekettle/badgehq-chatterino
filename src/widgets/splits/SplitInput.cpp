@@ -1645,9 +1645,13 @@ void SplitInput::handleImagePaste(const QMimeData *source)
         msgBox.setWindowTitle("BadgeHQ Chatterino");
         msgBox.setText("Image upload");
         msgBox.setInformativeText(
-            "You are uploading an image to a 3rd party service not in "
-            "control of the BadgeHQ Chatterino team. You may not be able to "
-            "remove the image from the site. Are you okay with this?");
+            imageuploader::detail::uploadConfig(*getSettings()).isBadgeHQ
+                ? "This uploads your image to badgehq.xyz, where anyone with "
+                  "the link can see it. You'll get a link to delete it too. "
+                  "Upload it?"
+                : "You are uploading an image to a 3rd party service not in "
+                  "control of the BadgeHQ Chatterino team. You may not be able "
+                  "to remove the image from the site. Are you okay with this?");
         auto *cancel = msgBox.addButton(QMessageBox::Cancel);
         auto *yes = msgBox.addButton(QMessageBox::Yes);
         auto *yesDontAskAgain =

@@ -3,6 +3,7 @@
 - Your BadgeHQ badges in `/vanity`, where you can also reorder them or turn them off.
 - Translate a whole chat. Tick "Translate this chat" when you join a channel.
 - Emotes turn into their picture in the chat box as you type.
+- Paste or drop a picture into the chat box to upload it to badgehq.xyz. You can still use your own host.
 - Older messages load as you scroll up, as far back as the public logs have them.
 - Channel names on tabs show in their 7TV paint or chat colour. Right click a tab to pick your own.
 - Changing a filter or highlight updates the messages already in chat, and your mentions with them. Older messages you scroll up to count too.

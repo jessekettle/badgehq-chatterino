@@ -587,6 +587,18 @@ Settings::Settings(const Modes &modes, const Args &args,
             });
     }
 
+    // Fields left empty for someone's own host were never saved, so our
+    // defaults must not fill them in.
+    const auto uploadUrl = this->imageUploaderUrl.getValue();
+    if (!uploadUrl.isEmpty() &&
+        uploadUrl != this->imageUploaderUrl.getDefaultValue())
+    {
+        this->imageUploaderEnabled.setDefaultValue(false);
+        this->imageUploaderFormField.setDefaultValue({});
+        this->imageUploaderLink.setDefaultValue({});
+        this->imageUploaderDeletionLink.setDefaultValue({});
+    }
+
     settingsInstance->setBackupEnabled(true);
     settingsInstance->setBackupSlots(9);
     settingsInstance->saveMethod = static_cast<

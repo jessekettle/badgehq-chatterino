@@ -151,15 +151,8 @@ void ImageUploader::sendImageUploadRequest(RawImageData imageData,
                                            ChannelPtr channel,
                                            QPointer<ResizingTextEdit> textEdit)
 {
-    QUrl url(getSettings()->imageUploaderUrl.getValue().isEmpty()
-                 ? getSettings()->imageUploaderUrl.getDefaultValue()
-                 : getSettings()->imageUploaderUrl);
-    QString formField(
-        getSettings()->imageUploaderFormField.getValue().isEmpty()
-            ? getSettings()->imageUploaderFormField.getDefaultValue()
-            : getSettings()->imageUploaderFormField);
-    auto extraHeaders =
-        parseHeaderList(getSettings()->imageUploaderHeaders.getValue());
+    const auto config = uploadConfig(*getSettings());
+    auto extraHeaders = parseHeaderList(config.headers);
     QString originalFilePath = imageData.filePath;
 
     QHttpMultiPart *payload = new QHttpMultiPart(QHttpMultiPart::FormDataType);
@@ -171,52 +164,32 @@ void ImageUploader::sendImageUploadRequest(RawImageData imageData,
                    QVariant(imageData.data.length()));
     part.setHeader(QNetworkRequest::ContentDispositionHeader,
                    QString(R"(form-data; name="%1"; filename="control_v.%2")")
-                       .arg(formField)
+                       .arg(config.formField)
                        .arg(imageData.format));
     payload->append(part);
 
-    NetworkRequest(url, NetworkRequestType::Post)
+    NetworkRequest(QUrl(config.url), NetworkRequestType::Post)
         .headerList(extraHeaders)
         .multiPart(payload)
         .onSuccess(
-            [textEdit, channel, originalFilePath, this](NetworkResult result) {
-                this->handleSuccessfulUpload(result, originalFilePath, channel,
-                                             textEdit);
+            [textEdit, channel, originalFilePath, config,
+             this](NetworkResult result) {
+                this->handleSuccessfulUpload(result, config, originalFilePath,
+                                             channel, textEdit);
             })
-        .onError([channel, this](NetworkResult result) -> bool {
-            this->handleFailedUpload(result, channel);
+        .onError([channel, config, this](NetworkResult result) -> bool {
+            this->handleFailedUpload(result, config, channel);
             return true;
         })
         .execute();
 }
 
 void ImageUploader::handleFailedUpload(const NetworkResult &result,
+                                       const UploadConfig &config,
                                        ChannelPtr channel)
 {
-    auto errorMessage =
-        QString("An error happened while uploading your image: %1")
-            .arg(result.formatError());
-
-    auto obj = result.parseJson();
-    if (!obj.isEmpty())
-    {
-        auto apiCode = obj.value("code");
-        if (!apiCode.isUndefined())
-        {
-            auto codeString = apiCode.toVariant().toString();
-            codeString.truncate(20);
-            errorMessage += QString(" - code: %1").arg(codeString);
-        }
-
-        auto apiError = obj.value("error").toString();
-        if (!apiError.isEmpty())
-        {
-            apiError.truncate(300);
-            errorMessage += QString(" - error: %1").arg(apiError.trimmed());
-        }
-    }
-
-    channel->addSystemMessage(errorMessage);
+    channel->addSystemMessage(uploadErrorMessage(
+        result.formatError(), result.parseJson(), config.isBadgeHQ));
 
     while (!this->uploadQueue_.empty())
     {
@@ -226,6 +199,7 @@ void ImageUploader::handleFailedUpload(const NetworkResult &result,
 }
 
 void ImageUploader::handleSuccessfulUpload(const NetworkResult &result,
+                                           const UploadConfig &config,
                                            QString originalFilePath,
                                            ChannelPtr channel,
                                            QPointer<ResizingTextEdit> textEdit)
@@ -240,15 +214,12 @@ void ImageUploader::handleSuccessfulUpload(const NetworkResult &result,
         this->uploadMutex_.unlock();
         return;
     }
-    QString link =
-        getSettings()->imageUploaderLink.getValue().isEmpty()
-            ? result.getData()
-            : getLinkFromResponse(result, getSettings()->imageUploaderLink);
-    QString deletionLink =
-        getSettings()->imageUploaderDeletionLink.getValue().isEmpty()
-            ? ""
-            : getLinkFromResponse(result,
-                                  getSettings()->imageUploaderDeletionLink);
+    QString link = config.link.isEmpty()
+                       ? result.getData()
+                       : getLinkFromResponse(result, config.link);
+    QString deletionLink = config.deletionLink.isEmpty()
+                               ? ""
+                               : getLinkFromResponse(result, config.deletionLink);
     qCDebug(chatterinoImageuploader) << link << deletionLink;
     textEdit->insertPlainText(link + " ");
 
