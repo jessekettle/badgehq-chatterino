@@ -445,7 +445,7 @@ private:
         LabelButton *crossUnbanActionLabel = nullptr;
         SvgButton *twitchLink = nullptr;
         SvgButton *sevenTVLink = nullptr;
-        QPushButton *followButton = nullptr;
+        SvgButton *followButton = nullptr;
         LabelButton *switchAvatars = nullptr;
 
         TimeoutWidget *timeoutWidget = nullptr;

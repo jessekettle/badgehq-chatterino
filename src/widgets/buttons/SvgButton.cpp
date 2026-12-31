@@ -73,6 +73,23 @@ std::shared_ptr<QSvgRenderer> rendererForPath(const QString &path,
 }
 }
 
+SvgButton::Src followHeartIcon(bool following)
+{
+    if (following)
+    {
+        return {
+            .dark = ":/buttons/followEnabled-darkMode.svg",
+            .light = ":/buttons/followEnabled-lightMode.svg",
+            .useAccent = true,
+        };
+    }
+
+    return {
+        .dark = ":/buttons/followDisabled-darkMode.svg",
+        .light = ":/buttons/followDisabled-lightMode.svg",
+    };
+}
+
 SvgButton::SvgButton(Src source, BaseWidget *parent, QSize padding)
     : Button(parent)
     , source_(std::move(source))

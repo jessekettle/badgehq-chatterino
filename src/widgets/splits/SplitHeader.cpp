@@ -425,23 +425,6 @@ auto formatTitle(const TwitchChannel::StreamStatus &s, Settings &settings,
     return title;
 }
 
-SvgButton::Src followButtonSource(bool following)
-{
-    if (following)
-    {
-        return {
-            .dark = ":/buttons/followEnabled-darkMode.svg",
-            .light = ":/buttons/followEnabled-lightMode.svg",
-            .useAccent = true,
-        };
-    }
-
-    return {
-        .dark = ":/buttons/followDisabled-darkMode.svg",
-        .light = ":/buttons/followDisabled-lightMode.svg",
-    };
-}
-
 TwitchChannel::StreamStatus toTwitchStreamStatus(
     const KickChannel::StreamData &data)
 {
@@ -698,7 +681,7 @@ void SplitHeader::initializeLayout()
         this, {4, 4});
 
     this->followButton_ =
-        new SvgButton(followButtonSource(false), this, {4, 4});
+        new SvgButton(followHeartIcon(false), this, {4, 4});
 
     this->addButton_ = new DrawnButton(DrawnButton::Symbol::Plus,
                                        {
@@ -2314,7 +2297,7 @@ void SplitHeader::updateIcons()
                 const auto displayName = channel->getLocalizedName().isEmpty()
                                              ? channel->getName()
                                              : channel->getLocalizedName();
-                this->followButton_->setSource(followButtonSource(following));
+                this->followButton_->setSource(followHeartIcon(following));
                 this->followButton_->setToolTip(
                     following
                         ? QString("Unfollow %1")

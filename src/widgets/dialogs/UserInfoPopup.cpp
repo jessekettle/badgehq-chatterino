@@ -2184,6 +2184,17 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
             addLink(u":/buttons/twitch.svg"_s, u"Open Twitch profile"_s);
         this->ui_.sevenTVLink =
             addLink(u":/buttons/7tv.svg"_s, u"Open 7TV profile"_s);
+        this->ui_.followButton =
+            addLink(u":/buttons/followDisabled-darkMode.svg"_s,
+                    u"Checking follow status..."_s);
+        // the heart has its own space around it
+        this->ui_.followButton->setPadding({0, 0});
+        this->ui_.followButton->setEnabled(false);
+        this->updateFollowButtonAppearance();
+        QObject::connect(this->ui_.followButton, &Button::leftClicked, this,
+                         [this] {
+                             this->runFollowAction();
+                         });
         linksLayout->addStretch(1);
         avatarBox->addWidget(links);
         QObject::connect(
@@ -2195,23 +2206,6 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                          [this] {
                              this->openSevenTVUser();
                          });
-
-        auto *followButton = new QPushButton("Follow", this);
-        this->ui_.followButton = followButton;
-        followButton->setAutoDefault(false);
-        followButton->setDefault(false);
-        followButton->setFlat(true);
-        followButton->setFocusPolicy(Qt::TabFocus);
-
-        followButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-        followButton->setToolTip("Checking follow status...");
-        followButton->setEnabled(false);
-        followButton->hide();
-        this->updateFollowButtonAppearance();
-        avatarBox->addWidget(followButton, 0, Qt::AlignHCenter);
-        QObject::connect(followButton, &QPushButton::clicked, this, [this] {
-            this->runFollowAction();
-        });
 
         auto switchAv =
             avatarBox.emplace<LabelButton>(QString{}, nullptr, QSize{2, 2})
@@ -3149,7 +3143,6 @@ void UserInfoPopup::themeChangedEvent()
     }
 
     this->updateUsercardStatusIcons();
-    this->updateFollowButtonAppearance();
 
     this->ui_.identityBadges->update();
     this->ui_.identityPaint->update();
@@ -7664,46 +7657,10 @@ void UserInfoPopup::refreshIdentityPaint()
 
 void UserInfoPopup::updateFollowButtonAppearance()
 {
-    auto *button = this->ui_.followButton;
-    if (button == nullptr)
+    if (this->ui_.followButton != nullptr)
     {
-        return;
+        this->ui_.followButton->setSource(followHeartIcon(this->following_));
     }
-
-    if (this->ui_.avatarButton != nullptr &&
-        this->ui_.avatarButton->scaleIndependentWidth() > 0)
-    {
-        const auto avatarWidth = qRound(
-            this->ui_.avatarButton->scaleIndependentWidth() * this->scale());
-        button->setFixedWidth(std::max(1, avatarWidth));
-    }
-
-    const auto hoverColor =
-        this->following_ ? QColor("#d95757") : QColor("#9146ff");
-    const auto rgba = [](const QColor &color, int alpha) {
-        return QStringLiteral("rgba(%1, %2, %3, %4)")
-            .arg(color.red())
-            .arg(color.green())
-            .arg(color.blue())
-            .arg(alpha);
-    };
-
-    button->setFixedHeight(std::max(1, qRound(24 * this->scale())));
-    button->setFont(getApp()->getFonts()->getFont(FontStyle::UiMedium,
-                                                  this->scale()));
-    button->setStyleSheet(
-        QStringLiteral(
-            "QPushButton { background-color: transparent; color: %1; "
-            "border: 1px solid transparent; padding: 0; }"
-            "QPushButton:hover { background-color: %2; color: %3; }"
-            "QPushButton:pressed { background-color: %4; }"
-            "QPushButton:focus { border-color: %5; }"
-            "QPushButton:disabled { background-color: transparent; color: %6; "
-            "border-color: transparent; }")
-            .arg(this->theme->window.text.name(QColor::HexRgb),
-                 rgba(hoverColor, 32), hoverColor.name(QColor::HexRgb),
-                 rgba(hoverColor, 52), rgba(hoverColor, 150),
-                 this->theme->messages.disabled.name(QColor::HexRgb)));
 }
 
 void UserInfoPopup::refreshFollowButton()
@@ -7743,7 +7700,6 @@ void UserInfoPopup::refreshFollowButton()
         this->following_ = *cached;
     }
 
-    button->setText(this->following_ ? "Unfollow" : "Follow");
     this->updateFollowButtonAppearance();
     button->setEnabled(this->followStatusKnown_ &&
                        !this->followMutationInFlight_);
@@ -7803,7 +7759,6 @@ void UserInfoPopup::refreshFollowButton()
                 return;
             }
             self->followStatusRequestInFlight_ = false;
-            self->ui_.followButton->setText("Follow");
             self->following_ = false;
             self->updateFollowButtonAppearance();
             self->ui_.followButton->setEnabled(false);

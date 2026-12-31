@@ -61,4 +61,7 @@ private:
     std::optional<QColor> color_;
 };
 
+// Filled when following, an outline when not
+[[nodiscard]] SvgButton::Src followHeartIcon(bool following);
+
 }
